@@ -132,8 +132,8 @@ Note that part of the documentation is generated via repository scripts. For tha
 
 ### Publish a release
 
-See the [release guide](docs/contributor_guides/releasing.md) for PyPI Trusted
-Publisher setup, package validation, and the release process.
+Follow the [release workflow](docs/contributor_guides/schema_development_guide.md#vii-release-workflow)
+in the contributor guide.
 
 ## Adding this plugin to NOMAD
 
