@@ -68,7 +68,7 @@ Computational parameters: meshes, basis sets, convergence, and discretization
 
 Base output structure and common property definitions
 
-**Key sections:** Outputs, SCFSteps, PhysicalProperty
+**Key sections:** Outputs, TrajectoryOutputs, SCFSteps, PhysicalProperty
 
 ## [Electronic Structure Properties](electronic_properties.md)
 

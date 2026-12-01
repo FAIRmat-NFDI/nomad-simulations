@@ -39,10 +39,52 @@ class TestOutputs:
         restored = EntryArchive.m_from_dict(EntryArchive(data=simulation).m_to_dict())
         output = restored.data.outputs[0]
 
+        assert isinstance(output, TrajectoryOutputs)
+        assert output.step == 5
+        assert output.time is None
         assert output.pressures[0].value.to('pascal').magnitude == 101325
         assert output.volumes[0].value.to('meter**3').magnitude == 1e-27
         assert output.mass_densities[0].value.to('kg/meter**3').magnitude == 1000
         assert output.enthalpies[0].value.to('joule').magnitude == 2e-20
+
+    @pytest.mark.parametrize('with_def_id', [False, True])
+    @pytest.mark.parametrize(
+        'step, time', [(None, None), (0, None), (10, None), (0, 0.0), (10, 2.5)]
+    )
+    def test_trajectory_round_trip_preserves_identifiers_and_references(
+        self, step, time, with_def_id
+    ):
+        system = ModelSystem(time_step=step)
+        method = ModelMethod()
+        output = TrajectoryOutputs(
+            step=step, time=time, model_system_ref=system, model_method_ref=method
+        )
+        archive = EntryArchive(
+            data=generate_simulation(
+                model_system=[system], model_method=[method], outputs=[output]
+            )
+        )
+
+        serialized = archive.m_to_dict(with_def_id=with_def_id)
+        restored = EntryArchive.m_from_dict(serialized)
+        restored_output = restored.data.outputs[0]
+        restored_output.normalize(restored, logger)
+
+        assert isinstance(restored_output, TrajectoryOutputs)
+        assert restored_output.step == step
+        assert (
+            restored_output.model_system_ref.m_resolved()
+            is restored.data.model_system[0]
+        )
+        assert (
+            restored_output.model_method_ref.m_resolved()
+            is restored.data.model_method[0]
+        )
+        if time is None:
+            assert 'time' not in serialized['data']['outputs'][0]
+            assert restored_output.time is None
+        else:
+            assert restored_output.time.to('ps').magnitude == time
 
     def test_sparse_trajectory_outputs_do_not_fall_back_to_unrelated_system(self):
         simulation = generate_simulation()

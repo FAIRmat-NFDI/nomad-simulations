@@ -3,7 +3,11 @@ from nomad.datamodel.metainfo.workflow import Link, Task
 from nomad.units import ureg
 
 from nomad_simulations.schema_packages.model_system import ModelSystem
-from nomad_simulations.schema_packages.outputs import Outputs, SCFSteps
+from nomad_simulations.schema_packages.outputs import (
+    Outputs,
+    SCFSteps,
+    TrajectoryOutputs,
+)
 from nomad_simulations.schema_packages.properties.energies import TotalEnergy
 from nomad_simulations.schema_packages.workflow.general import EnergyConvergenceTarget
 from nomad_simulations.schema_packages.workflow.geometry_optimization import (
@@ -141,15 +145,20 @@ class TestGeometryOptimization:
         assert len(workflow.tasks) == 3
         assert all(isinstance(t, SinglePoint) for t in workflow.tasks)
 
-    def test_normalize_outputs_without_timing(self, logger, archive):
+    @pytest.mark.parametrize('output_class', [Outputs, TrajectoryOutputs])
+    def test_normalize_outputs_without_timing(self, logger, archive, output_class):
         """Test full normalization when outputs carry no wall-time information.
 
         Timing-based linking is skipped, but the serial fallback still
         connects each task to its predecessor.
         """
         archive.data.outputs = [
-            Outputs(total_energies=[TotalEnergy(value=e)], scf_steps=SCFSteps())
-            for e in [1, 2, 3]
+            output_class(
+                total_energies=[TotalEnergy(value=e)],
+                scf_steps=SCFSteps(),
+                **({'step': step} if output_class is TrajectoryOutputs else {}),
+            )
+            for step, e in zip([0, 5, 10], [1, 2, 3])
         ]
         workflow = GeometryOptimization()
         workflow.normalize(archive, logger)
@@ -160,6 +169,12 @@ class TestGeometryOptimization:
             assert task.inputs[0].name == 'Linked task'
             assert task.inputs[0].section == previous_task
         assert workflow.results.final_energy_difference.magnitude == 1
+        assert isinstance(workflow.results, GeometryOptimizationResults)
+        if output_class is TrajectoryOutputs:
+            assert [output.step for output in archive.data.outputs] == [0, 5, 10]
+            assert all(output.time is None for output in archive.data.outputs)
+        for task, output in zip(workflow.tasks, archive.data.outputs):
+            assert task.outputs[0].section is output
 
     def test_map_tasks_with_missing_timestamps(self, logger, archive):
         archive.data.outputs = [

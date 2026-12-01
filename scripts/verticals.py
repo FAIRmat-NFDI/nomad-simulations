@@ -380,15 +380,23 @@ VERTICALS = {
         'notes': """
 One `Outputs` section holds the calculated properties of a single system
 configuration, identified through `model_system_ref`; on its own it describes a
-single-point calculation. `WorkflowOutputs` extends `Outputs` with a `step`
-index, for when that configuration is one point in an ordered sequence: a
-geometry optimization is then a series of `WorkflowOutputs`, each carrying the
-full `Outputs` content for its configuration and ordered by `step`.
+single-point calculation. `TrajectoryOutputs` extends `Outputs` directly for one
+point in an ordered configuration progression, such as a geometry optimization
+or molecular dynamics trajectory. Its optional `step` records the source process
+or iteration index, which can be sparse or start at a nonzero offset. It is not
+necessarily the output's list index. Match it to `ModelSystem.time_step` when
+available, or retain an explicit `model_system_ref`.
+
+Physical `time` is optional: geometry-optimization steps need no time, while MD
+can provide elapsed simulated physical time in picoseconds. Step zero and time
+zero are valid values. Neither the trajectory class nor a step index establishes
+physical dynamics; wall-clock and CPU timings are separate quantities.
 
 These sections live under `archive.data.outputs`. This is distinct from the
-workflow graph `archive.workflow2`, which only references them through `Link`s
-(`workflow2.outputs`) and summarizes them in `workflow2.results`; it does not
-hold the properties itself.
+workflow graph `archive.workflow2`: its task-level `outputs` links reference the
+physical output sections, while its top-level `outputs` links reference
+`workflow2.results` by default. `SimulationWorkflowResults` holds workflow-level
+summaries under `workflow2.results`; it is not a physical output subclass.
 
 Within one `Outputs` section, the converged result and the SCF iteration history
 that produced it sit in separate subsections:
@@ -409,17 +417,24 @@ that produced it sit in separate subsections:
 Conceptual geometry-optimization layout:
 
 ```text
-WorkflowOutputs(step=0)                        # one configuration
+TrajectoryOutputs(step=0)                      # one configuration, no physical time
     total_energies -> TotalEnergy              # converged total energy
     scf_steps      -> SCFSteps.energies_total  # SCF iteration history for it
 
-WorkflowOutputs(step=1)
+TrajectoryOutputs(step=5)                      # source steps need not be consecutive
     total_energies -> TotalEnergy
     scf_steps      -> SCFSteps.energies_total
 ```
+
+For MD, a point can instead carry both identifiers, for example
+`TrajectoryOutputs(step=100, time=0.2)`, with `time` in picoseconds. SCF iterations
+remain inside each configuration's `scf_steps`, rather than becoming additional
+configuration outputs. Unordered structures or a generic workflow graph are not
+automatically trajectories.
 """,
         'sections': [
             'Outputs',
+            'TrajectoryOutputs',
             'SCFSteps',
             'PhysicalProperty',
         ],

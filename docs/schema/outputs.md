@@ -6,15 +6,23 @@
 
 One `Outputs` section holds the calculated properties of a single system
 configuration, identified through `model_system_ref`; on its own it describes a
-single-point calculation. `WorkflowOutputs` extends `Outputs` with a `step`
-index, for when that configuration is one point in an ordered sequence: a
-geometry optimization is then a series of `WorkflowOutputs`, each carrying the
-full `Outputs` content for its configuration and ordered by `step`.
+single-point calculation. `TrajectoryOutputs` extends `Outputs` directly for one
+point in an ordered configuration progression, such as a geometry optimization
+or molecular dynamics trajectory. Its optional `step` records the source process
+or iteration index, which can be sparse or start at a nonzero offset. It is not
+necessarily the output's list index. Match it to `ModelSystem.time_step` when
+available, or retain an explicit `model_system_ref`.
+
+Physical `time` is optional: geometry-optimization steps need no time, while MD
+can provide elapsed simulated physical time in picoseconds. Step zero and time
+zero are valid values. Neither the trajectory class nor a step index establishes
+physical dynamics; wall-clock and CPU timings are separate quantities.
 
 These sections live under `archive.data.outputs`. This is distinct from the
-workflow graph `archive.workflow2`, which only references them through `Link`s
-(`workflow2.outputs`) and summarizes them in `workflow2.results`; it does not
-hold the properties itself.
+workflow graph `archive.workflow2`: its task-level `outputs` links reference the
+physical output sections, while its top-level `outputs` links reference
+`workflow2.results` by default. `SimulationWorkflowResults` holds workflow-level
+summaries under `workflow2.results`; it is not a physical output subclass.
 
 Within one `Outputs` section, the converged result and the SCF iteration history
 that produced it sit in separate subsections:
@@ -35,14 +43,20 @@ that produced it sit in separate subsections:
 Conceptual geometry-optimization layout:
 
 ```text
-WorkflowOutputs(step=0)                        # one configuration
+TrajectoryOutputs(step=0)                      # one configuration, no physical time
     total_energies -> TotalEnergy              # converged total energy
     scf_steps      -> SCFSteps.energies_total  # SCF iteration history for it
 
-WorkflowOutputs(step=1)
+TrajectoryOutputs(step=5)                      # source steps need not be consecutive
     total_energies -> TotalEnergy
     scf_steps      -> SCFSteps.energies_total
 ```
+
+For MD, a point can instead carry both identifiers, for example
+`TrajectoryOutputs(step=100, time=0.2)`, with `time` in picoseconds. SCF iterations
+remain inside each configuration's `scf_steps`, rather than becoming additional
+configuration outputs. Unordered structures or a generic workflow graph are not
+automatically trajectories.
 
 
 ## Relationship map
@@ -80,8 +94,10 @@ classDiagram
     class Temperature
     class TotalEnergy
     class TotalForce
+    class TrajectoryOutputs
     class Volume
     class XASSpectrum
+    Outputs <|-- TrajectoryOutputs
     Outputs *-- AbsorptionSpectrum : absorption_spectra
     Outputs *-- ChemicalPotential : chemical_potentials
     Outputs *-- CrystalFieldSplitting : crystal_field_splittings
@@ -114,6 +130,7 @@ classDiagram
 
 <p class="uml-legend__title">Legend</p>
 <div class="uml-legend" role="list" aria-label="Diagram relationship legend">
+<div class="uml-legend__item" role="listitem"><svg class="uml-legend__swatch" viewBox="0 0 64 16" aria-hidden="true"><line class="uml-legend__line" x1="54" y1="8" x2="22" y2="8"/><path class="uml-legend__head uml-legend__head--open" d="M10 8 L22 2 L22 14 Z"/></svg><span>inheritance (is-a)</span></div>
 <div class="uml-legend__item" role="listitem"><svg class="uml-legend__swatch" viewBox="0 0 64 16" aria-hidden="true"><path class="uml-legend__head uml-legend__head--filled" d="M10 8 L16 2 L22 8 L16 14 Z"/><line class="uml-legend__line" x1="22" y1="8" x2="52" y2="8"/></svg><span>composition (has-a)</span></div>
 </div>
 
@@ -132,6 +149,17 @@ classDiagram
 |---|---|---|
 | `model_system_ref` | Reference | Reference to the `ModelSystem` section in which the output physical properties were calculated. |
 | `model_method_ref` | Reference | Reference to the `ModelMethod` section containing the details of the mathematical model with which the output physical properties were calculated. |
+
+### `TrajectoryOutputs`
+
+| Section | Description | MetaInfo |
+|---|---|---|
+| `TrajectoryOutputs` | Output properties for one configuration in an ordered progression, such as a geometry optimization or molecular dynamics trajectory. | [Open in MetaInfo browser](https://nomad-lab.eu/prod/v1/develop/gui/analyze/metainfo/nomad_simulations/section_definitions@nomad_simulations.schema_packages.outputs.TrajectoryOutputs){:target="_blank"} |
+
+| Quantity | Type | Description |
+|---|---|---|
+| `step` | m_int32(int32) | <details><summary>The source process or iteration step for this configuration.</summary>The source process or iteration step for this configuration. Step values<br>may be sparse or start at a nonzero offset; they are not necessarily the<br>index of this output in the archive. When available, this identifier can<br>be matched to `ModelSystem.time_step`.</details> |
+| `time` | m_float64(float64) | The elapsed simulated physical time since the start of the trajectory, when defined. Leave unset for sequences without physical time, such as geometry-optimization iterations. This is not wall-clock or CPU time. |
 
 ### `SCFSteps`
 

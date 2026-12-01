@@ -417,43 +417,30 @@ class Outputs(SimulationTime):
                 self.scf_steps.delta_energies_total = deltas
 
 
-class WorkflowOutputs(Outputs):
+class TrajectoryOutputs(Outputs):
     """
-    This section contains output properties that depend on a single system, but were
-    calculated as part of a workflow (e.g., the energies from a geometry optimization),
-    and thus may include step information.
+    Output properties for one configuration in an ordered progression, such as a
+    geometry optimization or molecular dynamics trajectory. A trajectory may carry
+    a source step index without physical time; it does not imply molecular dynamics.
     """
 
     step = Quantity(
         type=np.int32,
         description="""
-        The step number with respect to the workflow.
+        The source process or iteration step for this configuration. Step values
+        may be sparse or start at a nonzero offset; they are not necessarily the
+        index of this output in the archive. When available, this identifier can
+        be matched to `ModelSystem.time_step`.
         """,
     )
-
-    # TODO add this in when we link to nomad-simulations-workflow schema
-    # ? check potential circular imports problems when the nomad-simulations-workflow schema is transferred here
-    # workflow_ref = Quantity(
-    #     type=SimulationWorkflow,
-    #     description="""
-    #     Reference to the `SelfConsistency` section that defines the numerical settings to converge the
-    #     output property.
-    #     """,
-    # )
-
-
-class TrajectoryOutputs(WorkflowOutputs):
-    """
-    This section contains output properties that depend on a single system, but were
-    calculated as part of a trajectory (e.g., temperatures from a molecular dynamics
-    simulation), and thus may include time information.
-    """
 
     time = Quantity(
         type=np.float64,
         unit='ps',
         description="""
-        The elapsed simulated physical time since the start of the trajectory.
+        The elapsed simulated physical time since the start of the trajectory,
+        when defined. Leave unset for sequences without physical time, such as
+        geometry-optimization iterations. This is not wall-clock or CPU time.
         """,
     )
 
