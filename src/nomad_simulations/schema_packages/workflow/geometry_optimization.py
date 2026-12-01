@@ -9,6 +9,7 @@ from nomad_simulations.schema_packages.utils import log
 
 from .general import (
     SerialWorkflow,
+    SimulationWorkflow,
     SimulationWorkflowMethod,
     SimulationWorkflowResults,
     WorkflowConvergenceTarget,
@@ -108,6 +109,22 @@ class GeometryOptimizationMethod(GeometryOptimizationModel):
     pass
 
 
+def _ordered_outputs(outputs):
+    """Use unique source steps when available, otherwise retain the timing order.
+
+    Repeated or missing steps cannot define a unique order (e.g. restarted runs).
+    They retain the existing timing/file-order fallback without inventing steps.
+    """
+    steps = [getattr(output, 'step', None) for output in outputs]
+    if (
+        steps
+        and all(step is not None for step in steps)
+        and len(set(steps)) == len(steps)
+    ):
+        return sorted(outputs, key=lambda output: output.step)
+    return SimulationWorkflow._sort_outputs_by_wall_start(outputs)
+
+
 class GeometryOptimizationResults(SimulationWorkflowResults):
     _label = 'Geometry optimization results'
 
@@ -169,7 +186,11 @@ class GeometryOptimizationResults(SimulationWorkflowResults):
         type=np.int32,
         shape=['n_steps'],
         description="""
-        The step index corresponding to each saved configuration.
+        Source optimization step corresponding to each saved output, in the same
+        order as `energies`. Unique source steps determine the trajectory order;
+        repeated or missing steps retain the timing/file-order fallback. This
+        array is populated only when every output has a known step. Step values
+        may be sparse and need not equal configuration or output list indices.
         """,
     )
 
@@ -202,14 +223,19 @@ class GeometryOptimizationResults(SimulationWorkflowResults):
     )
 
     def normalize(self, archive: EntryArchive, logger: BoundLogger) -> None:
+        outputs = _ordered_outputs(archive.data.outputs)
         if not self.n_steps:
-            self.n_steps = len(archive.data.outputs)
+            self.n_steps = len(outputs)
+
+        steps = [getattr(output, 'step', None) for output in outputs]
+        if self.steps is None and steps and all(step is not None for step in steps):
+            self.steps = steps
 
         if self.energies is None:
             energies_l = []
-            for outputs in archive.data.outputs:
+            for output in outputs:
                 try:
-                    energies_l.append(outputs.total_energies[-1].value.magnitude)
+                    energies_l.append(output.total_energies[-1].value.magnitude)
                 except Exception:
                     logger.error('Energy not found in outputs.')
                     energies_l = []
@@ -226,8 +252,10 @@ class GeometryOptimizationResults(SimulationWorkflowResults):
                             denergies[nonzero_indices[-1]] * BaseEnergy.value.unit
                         )
         if self.final_force_maximum is None:
-            final_forces = archive.m_xpath(
-                'data.outputs[-1].total_forces[-1]', dict=False
+            final_forces = (
+                outputs[-1].total_forces[-1]
+                if outputs and outputs[-1].total_forces
+                else None
             )
             if final_forces is not None:
                 force_abs = np.linalg.norm(final_forces.value, axis=1)
@@ -262,8 +290,9 @@ class GeometryOptimization(SerialWorkflow):
     @log
     def map_tasks(self, archive: EntryArchive) -> None:
         """
-        Generate tasks from archive data outputs. Tasks are ordered and linked based
-        on the execution time of the calculation corresponding to the output.
+        Generate tasks from outputs, ordered by unique source steps when known,
+        otherwise by execution timing/file order. Links reference output sections
+        directly, independently of configuration storage frequency.
         Falls back to model_system if outputs are not populated.
         """
         # Do not overwrite assigned tasks
@@ -281,8 +310,8 @@ class GeometryOptimization(SerialWorkflow):
     def _map_tasks_from_outputs(
         self, archive: EntryArchive, logger: BoundLogger
     ) -> None:
-        """Create tasks from archive outputs with timing-based linking."""
-        outputs = self._sort_outputs_by_wall_start(archive.data.outputs)
+        """Create output-linked tasks in optimization order."""
+        outputs = _ordered_outputs(archive.data.outputs)
         tasks = []
         parent_n = 0
         root_n = 0
@@ -302,7 +331,8 @@ class GeometryOptimization(SerialWorkflow):
         self, n: int, output, archive: EntryArchive, logger: BoundLogger
     ) -> Task:
         """Create appropriate task type (SinglePoint or generic Task) for an output."""
-        task_name = f'{self._task_label} {n}'
+        step = getattr(output, 'step', None)
+        task_name = f'{self._task_label} {step if step is not None else n}'
         output_link = Link(name='Outputs', section=output)
 
         # Create SinglePoint task with convergence analysis if SCF steps present

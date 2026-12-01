@@ -387,6 +387,13 @@ or iteration index, which can be sparse or start at a nonzero offset. It is not
 necessarily the output's list index. Match it to `ModelSystem.time_step` when
 available, or retain an explicit `model_system_ref`.
 
+Parsers should establish `model_system_ref` from the source record shared by a
+configuration and its calculated properties, even when structures and outputs
+are saved at different frequencies. Geometry-optimization workflows use complete,
+unique source steps to order tasks and result arrays; missing or repeated steps
+retain the timing/file-order fallback. `GeometryOptimizationResults.steps`
+records the output steps when all are known, aligned with its energy array.
+
 Physical `time` is optional: geometry-optimization steps need no time, while MD
 can provide elapsed simulated physical time in picoseconds. Step zero and time
 zero are valid values. Neither the trajectory class nor a step index establishes

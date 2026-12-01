@@ -1376,13 +1376,15 @@ class ModelSystem(System, Representation):
         """,
     )  # TODO: remove, as main ModelSystem is now representative by default
 
-    # ? Check later when implementing `Outputs` if this quantity needs to be extended
     time_step = Quantity(
         type=np.int32,
         description="""
-        Specific time snapshot of the ModelSystem. The time evolution is then encoded
-        in a list of ModelSystems under Computation where for each element this quantity defines
-        the time step.
+        Source process or iteration step identifying this configuration, for
+        example an MD step or geometry-optimization iteration. This identifier
+        corresponds to `TrajectoryOutputs.step` when both sections describe the
+        same source configuration. It may be sparse or restart within a new run;
+        use explicit `model_system_ref` links to disambiguate repeated values.
+        It is not a physical time or an integration timestep.
         """,
     )
 

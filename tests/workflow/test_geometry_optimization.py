@@ -9,6 +9,7 @@ from nomad_simulations.schema_packages.outputs import (
     TrajectoryOutputs,
 )
 from nomad_simulations.schema_packages.properties.energies import TotalEnergy
+from nomad_simulations.schema_packages.properties.forces import TotalForce
 from nomad_simulations.schema_packages.workflow.general import EnergyConvergenceTarget
 from nomad_simulations.schema_packages.workflow.geometry_optimization import (
     GeometryOptimization,
@@ -22,6 +23,56 @@ from nomad_simulations.schema_packages.workflow.single_point import (
 
 
 class TestGeometryOptimization:
+    @pytest.mark.parametrize(
+        'steps, expected_indices, expected_steps',
+        [
+            ([10, 0, 5], [1, 2, 0], [0, 5, 10]),
+            ([0, 5, 0], [0, 1, 2], [0, 5, 0]),
+            ([0, None, 10], [0, 1, 2], None),
+        ],
+    )
+    def test_source_steps_align_tasks_results_and_sparse_system_references(
+        self, archive, logger, steps, expected_indices, expected_steps
+    ):
+        archive.data.model_system = [
+            ModelSystem(time_step=0),
+            ModelSystem(time_step=10),
+        ]
+        archive.data.outputs = [
+            TrajectoryOutputs(
+                step=step,
+                total_energies=[TotalEnergy(value=index + 1)],
+                total_forces=[TotalForce(value=[[index + 1, 0, 0]])],
+            )
+            for index, step in enumerate(steps)
+        ]
+        source_outputs = list(archive.data.outputs)
+        for output in source_outputs:
+            output.normalize(archive, logger)
+        archive.workflow2 = GeometryOptimization()
+        archive.workflow2.normalize(archive, logger)
+
+        ordered = [source_outputs[index] for index in expected_indices]
+        results = archive.workflow2.results
+        if expected_steps is None:
+            assert results.steps is None
+        else:
+            assert list(results.steps) == expected_steps
+        assert list(results.energies.magnitude) == [
+            output.total_energies[0].value.magnitude for output in ordered
+        ]
+        assert (
+            results.final_force_maximum.to('newton').magnitude
+            == (ordered[-1].total_forces[0].value.to('newton').magnitude[0, 0])
+        )
+        for task, output in zip(archive.workflow2.tasks, ordered):
+            assert task.outputs[0].section is output
+            assert output.time is None
+            if output.step in [None, 5]:
+                assert output.model_system_ref is None
+            else:
+                assert output.model_system_ref.time_step == output.step
+
     @pytest.mark.parametrize(
         'threshold, threshold_type, delta_energies, converged',
         [
