@@ -15,9 +15,19 @@ This diagram shows the relationships between schema classes:
 classDiagram
     class AbsorptionSpectrum {
     }
+    class ChemicalPotential {
+    }
+    class CrystalFieldSplitting {
+    }
     class ElectronicBandGap {
     }
+    class ElectronicBandStructure {
+    }
+    class ElectronicDensityOfStates {
+    }
     class ElectronicEigenvalues {
+    }
+    class ElectronicGreensFunction {
     }
     class ElectronicSelfEnergy {
     }
@@ -27,35 +37,25 @@ classDiagram
     }
     class HoppingMatrix {
     }
-    class HybridizationFunction {
-    }
-    class MassDensity {
-    }
     class Outputs {
     }
     class PhysicalProperty {
-    }
-    class QuasiparticleWeight {
-    }
-    class Temperature {
-    }
-    class TotalEnergy {
     }
     class TrajectoryOutputs {
     }
     Outputs <|-- TrajectoryOutputs
     Outputs *-- AbsorptionSpectrum : absorption_spectra
+    Outputs *-- ChemicalPotential
+    Outputs *-- CrystalFieldSplitting
     Outputs *-- ElectronicBandGap
+    Outputs *-- ElectronicBandStructure
+    Outputs *-- ElectronicDensityOfStates : electronic_dos
     Outputs *-- ElectronicEigenvalues
+    Outputs *-- ElectronicGreensFunction
     Outputs *-- ElectronicSelfEnergy : electronic_self_energies
     Outputs *-- Enthalpy : enthalpies
     Outputs *-- FermiSurface
     Outputs *-- HoppingMatrix : hopping_matrices
-    Outputs *-- HybridizationFunction
-    Outputs *-- MassDensity : mass_densities
-    Outputs *-- QuasiparticleWeight
-    Outputs *-- Temperature
-    Outputs *-- TotalEnergy : total_energies
 ```
 
 </div>
@@ -70,17 +70,19 @@ _Diagram 2 of 3 (split due to large number of children)_
 
 ```mermaid
 classDiagram
-    class ElectronicBandStructure {
-    }
-    class ElectronicDensityOfStates {
-    }
-    class ElectronicGreensFunction {
+    class HybridizationFunction {
     }
     class KineticEnergy {
     }
+    class MassDensity {
+    }
     class MolecularOrbitals {
     }
+    class Occupancy {
+    }
     class Outputs {
+    }
+    class Permittivity {
     }
     class PhysicalProperty {
     }
@@ -88,31 +90,29 @@ classDiagram
     }
     class Pressure {
     }
+    class QuasiparticleWeight {
+    }
     class RadiusOfGyration {
     }
     class SCFSteps {
     }
-    class TotalForce {
+    class Temperature {
     }
     class TrajectoryOutputs {
     }
-    class Volume {
-    }
-    class XASSpectrum {
-    }
     Outputs <|-- TrajectoryOutputs
-    Outputs *-- ElectronicBandStructure
-    Outputs *-- ElectronicDensityOfStates : electronic_dos
-    Outputs *-- ElectronicGreensFunction
+    Outputs *-- HybridizationFunction
     Outputs *-- KineticEnergy : kinetic_energies
+    Outputs *-- MassDensity : mass_densities
     Outputs *-- MolecularOrbitals
+    Outputs *-- Occupancy : occupancies
+    Outputs *-- Permittivity : permittivities
     Outputs *-- PotentialEnergy : potential_energies
     Outputs *-- Pressure
+    Outputs *-- QuasiparticleWeight
     Outputs *-- RadiusOfGyration : radii_of_gyration
     Outputs *-- SCFSteps
-    Outputs *-- TotalForce
-    Outputs *-- Volume
-    Outputs *-- XASSpectrum : xas_spectra
+    Outputs *-- Temperature
 ```
 
 </div>
@@ -127,25 +127,25 @@ _Diagram 3 of 3 (split due to large number of children)_
 
 ```mermaid
 classDiagram
-    class ChemicalPotential {
-    }
-    class CrystalFieldSplitting {
-    }
-    class Occupancy {
-    }
     class Outputs {
-    }
-    class Permittivity {
     }
     class PhysicalProperty {
     }
+    class TotalEnergy {
+    }
+    class TotalForce {
+    }
     class TrajectoryOutputs {
     }
+    class Volume {
+    }
+    class XASSpectrum {
+    }
     Outputs <|-- TrajectoryOutputs
-    Outputs *-- ChemicalPotential
-    Outputs *-- CrystalFieldSplitting
-    Outputs *-- Occupancy : occupancies
-    Outputs *-- Permittivity : permittivities
+    Outputs *-- TotalEnergy : total_energies
+    Outputs *-- TotalForce
+    Outputs *-- Volume
+    Outputs *-- XASSpectrum : xas_spectra
 ```
 
 <p class="uml-legend__title">Legend</p>
