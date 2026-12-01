@@ -130,6 +130,11 @@ Documentation conventions for maintainers are tracked in [docs/contributor_guide
 Note that part of the documentation is generated via repository scripts. For that workflow, see [docs/contributor_guides/documentation_automation_guide.md](docs/contributor_guides/documentation_automation_guide.md).
 
 
+### Publish a release
+
+See the [release guide](docs/contributor_guides/releasing.md) for PyPI Trusted
+Publisher setup, package validation, and the release process.
+
 ## Adding this plugin to NOMAD
 
 If you are developing locally using the `nomad-distro-dev` environment, see [NOMAD distro-dev README: day-to-day development](https://github.com/FAIRmat-NFDI/nomad-distro-dev/tree/main?tab=readme-ov-file#day-to-day-development).
