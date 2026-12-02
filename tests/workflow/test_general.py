@@ -1,13 +1,18 @@
 import pytest
+from nomad.datamodel.metainfo.workflow import Link
 
 from nomad_simulations.schema_packages.general import ModelMethod, ModelSystem, Outputs
+from nomad_simulations.schema_packages.workflow.elastic import Elastic
 from nomad_simulations.schema_packages.workflow.general import (
     ParallelWorkflow,
     SerialWorkflow,
     SimulationWorkflow,
     SimulationWorkflowMethod,
     SimulationWorkflowResults,
+    copy_links,
 )
+from nomad_simulations.schema_packages.workflow.phonon import Phonon
+from nomad_simulations.schema_packages.workflow.single_point import SinglePoint
 
 
 @pytest.fixture(scope='function')
@@ -154,3 +159,101 @@ class TestParallelWorkflow:
                 assert inp.section in [i.section for i in parallel_workflow.inputs]
             for out in task.outputs:
                 assert out.section in [o.section for o in parallel_workflow.outputs]
+
+
+@pytest.mark.parametrize(
+    'link_targets, existing_targets, expected_targets',
+    [
+        pytest.param([], [0], [], id='empty-links'),
+        pytest.param([0, 1], [], [0, 1], id='empty-existing'),
+        pytest.param([0, 1], [1, 0], [], id='all-present'),
+        pytest.param([0, 1], [1], [0], id='partial-overlap'),
+    ],
+)
+def test_copy_links(link_targets, existing_targets, expected_targets):
+    """
+    `copy_links` returns new `Link` instances, with the same `name` and `section`,
+    for the links whose target is not yet in `existing`.
+    """
+    sections = [Outputs(), Outputs()]
+    links = [Link(name=f'Link {i}', section=sections[i]) for i in link_targets]
+    existing = [Link(section=sections[i]) for i in existing_targets]
+
+    copies = copy_links(links, existing)
+
+    assert [c.section for c in copies] == [sections[i] for i in expected_targets]
+    assert [c.name for c in copies] == [f'Link {i}' for i in expected_targets]
+    assert all(c is not link for c in copies for link in links)
+
+
+def _single_point(archive):
+    archive.data.outputs = [Outputs()]
+    archive.data.model_method = [ModelMethod()]
+    return SinglePoint()
+
+
+def _serial(archive):
+    archive.data.outputs = [Outputs() for _ in range(3)]
+    return SerialWorkflow()
+
+
+def _parallel(archive):
+    archive.data.outputs = [Outputs() for _ in range(3)]
+    return ParallelWorkflow()
+
+
+def _phonon(archive):
+    return Phonon(tasks=[SinglePoint(name='FC'), SinglePoint(), SinglePoint()])
+
+
+def _elastic(archive):
+    archive.data.outputs = [Outputs()]
+    return Elastic(
+        tasks=[
+            SinglePoint(),
+            SinglePoint(),
+            SinglePoint(outputs=[Link(section=archive.data.outputs[0])]),
+        ]
+    )
+
+
+@pytest.mark.parametrize(
+    'make_workflow, n_normalize, n_links',
+    # Links per section, `wf` the workflow and `tN` its tasks: `;` separates
+    # sections, `|` inputs from outputs, `+` links, `-` none, `Nx` repeats.
+    [
+        # wf: model | results + Outputs; t0: model | Outputs
+        pytest.param(_single_point, 1, 5, id='single-point'),
+        # wf: model | results + Outputs; t0: model | Outputs;
+        # 2x task t1-t2: Linked task | Outputs
+        pytest.param(_serial, 1, 9, id='serial-3-outputs'),
+        # wf: model | results + 3x Outputs; 3x task t0-t2: model | Outputs
+        pytest.param(_parallel, 1, 11, id='parallel-3-outputs'),
+        # wf: parameters | results; 2x task t0-t1: parameters | -;
+        # t2: 2x Linked task | -
+        pytest.param(_phonon, 1, 6, id='phonon-3-tasks'),
+        # wf: model | results + output; 2x task t0-t1: model | -;
+        # t2: 2x Linked task | output
+        pytest.param(_elastic, 1, 8, id='elastic-3-tasks'),
+        # same 5 links as single-point: the second run adds none
+        pytest.param(_single_point, 2, 5, id='single-point-normalized-twice'),
+        # wf: model | results; no tasks
+        pytest.param(lambda archive: SerialWorkflow(), 1, 2, id='serial-no-outputs'),
+    ],
+)
+def test_links_not_shared(logger, archive, make_workflow, n_normalize, n_links):
+    """
+    Every input and output list of a workflow and its tasks holds its own `Link`
+    instances, each parented by the section whose list contains it.
+    """
+    workflow = make_workflow(archive)
+    for _ in range(n_normalize):
+        workflow.normalize(archive, logger)
+
+    placed = [(workflow, link) for link in [*workflow.inputs, *workflow.outputs]]
+    for task in workflow.tasks:
+        placed.extend((task, link) for link in [*task.inputs, *task.outputs])
+
+    assert len(placed) == n_links
+    assert len({id(link) for _, link in placed}) == n_links
+    assert all(link.m_parent is container for container, link in placed)
