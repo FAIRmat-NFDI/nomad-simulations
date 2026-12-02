@@ -1270,7 +1270,7 @@ class ModelSystem(System, Representation):
 
     If the ModelSystem `is_representative`, proceeds with normalization. The time evolution of the
     ModelSystem is stored in a `list` format under `Simulation`, and for each element of that list,
-    `time_step` can be defined.
+    optional source `step` and physical `time` can be defined.
 
     It is composed of the sub-sections:
         - `Representation` containing alternative representations of the system
@@ -1371,7 +1371,7 @@ class ModelSystem(System, Representation):
         Defaults to False. A parser chooses the representative system by flagging it. If
         none are flagged, a valid representative_system_index is honored, otherwise
         the last stored system is selected with a warning. Multiple flags are
-        diagnosed, preserving a valid flagged index or the last flagged system.
+        diagnosed, keeping the last flagged system.
         Selection is prepared before model-system analysis and validated by
         `Simulation.normalize()`. Only the selected root system undergoes full
         structural analysis. Its identity and geometry must be available there;
@@ -1379,15 +1379,16 @@ class ModelSystem(System, Representation):
         """,
     )
 
-    time_step = Quantity(
+    step = Quantity(
         type=np.int32,
         description="""
-        Source process or iteration step identifying this configuration, for
-        example an MD step or geometry-optimization iteration. This identifier
-        corresponds to `TrajectoryOutputs.step` when both sections describe the
-        same source configuration. It may be sparse or restart within a new run;
-        use explicit `model_system_ref` links to disambiguate repeated values.
-        It is not a physical time or an integration timestep.
+        Optional source calculation-step number for this saved configuration,
+        e.g. MD integration step 20 or geometry-optimization iteration 3. This
+        dimensionless provenance is useful even for structure-only sequences.
+        It is not the archive position, a physical time or an MD integration
+        interval. Values may be sparse or repeat after a restart. Leave unset
+        when unknown. Output associations are established independently through
+        `Outputs.model_system_ref`; matching coordinates are not required.
         """,
     )
 
@@ -1395,11 +1396,11 @@ class ModelSystem(System, Representation):
         type=np.float64,
         unit='ps',
         description="""
-        Elapsed physical simulation time for this saved configuration, when
-        reported. It corresponds to `TrajectoryOutputs.time` for observations
-        of the same configuration. It is not an execution timestamp and does
-        not imply a source step number. Leave unset for sequences without
-        physical time, such as geometry-optimization iterations.
+        Optional elapsed physical simulation time for this saved configuration,
+        when reported. This configuration provenance is independent of output
+        references and is not inferred from referencing observations. It is not
+        an execution timestamp and does not imply a source step number. Leave
+        unset for sequences without physical time, such as optimization iterations.
         """,
     )
 

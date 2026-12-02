@@ -205,19 +205,22 @@ last stored structure. Selection is prepared before model-system analysis so
 the representative is analyzed on the first normalization pass; its stored
 index is always nonnegative. Ambiguous or conflicting selections are diagnosed.
 
-The simulation parser suite explicitly selects the last frame and stores shared
-particle identity and hierarchy there once. This is a parser convention, not a
-restriction on other schema producers. The schema warns if the selected frame
+Any parser/producer may select the appropriate frame. It is responsible for
+supplying the identity and hierarchy needed to analyze that selection. The
+schema warns if the selected frame
 lacks positions, identity needed for analysis, or a hierarchy present on another
 frame; inconsistent particle/position counts produce an error. It does not move
 payloads or select another structure to hide incomplete data. An explicit
 hierarchy is not required for every simple atomic or crystalline system.
 
-For saved configuration series, optional `time_step` identifies the source
+For saved configuration series, optional `step` identifies the source
 process/iteration step and `time` records physical simulation time in ps.
 Neither is an archive list index or an execution timestamp. These coordinates
-can order workflow tasks and link property outputs independently of the
-representative selection and the frequency at which structures were saved.
+can order structure-only tasks and retain configuration provenance. Physical
+outputs identify their actual system and method through `model_system_ref` and
+`model_method_ref`; no reverse references or mirrored target coordinates are
+required. Output steps/times order the property observations independently.
+An initial/final structure without properties need not have an output section.
 
 See [Normalization](../../schema_development/normalize.md) for more details on the normalization system across NOMAD simulations schema.
 

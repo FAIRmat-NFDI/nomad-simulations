@@ -54,7 +54,7 @@ class TestOutputs:
     def test_trajectory_round_trip_preserves_identifiers_and_references(
         self, step, time, with_def_id
     ):
-        system = ModelSystem(time_step=step)
+        system = ModelSystem()
         method = ModelMethod()
         output = TrajectoryOutputs(
             step=step, time=time, model_system_ref=system, model_method_ref=method
@@ -72,6 +72,8 @@ class TestOutputs:
 
         assert isinstance(restored_output, TrajectoryOutputs)
         assert restored_output.step == step
+        assert restored.data.model_system[0].step is None
+        assert restored.data.model_system[0].time is None
         assert (
             restored_output.model_system_ref.m_resolved()
             is restored.data.model_system[0]
@@ -106,7 +108,7 @@ class TestOutputs:
         assert simulation.outputs[0].model_system_ref is simulation.model_system[0]
         assert simulation.outputs[2].model_system_ref is simulation.model_system[1]
 
-    def test_one_to_one_trajectory_output_fallback_is_preserved(self):
+    def test_equal_counts_do_not_establish_trajectory_correspondence(self):
         simulation = generate_simulation()
         simulation.model_system = [
             ModelSystem(name='frame_0'),
@@ -114,33 +116,27 @@ class TestOutputs:
         ]
         simulation.outputs = [TrajectoryOutputs(step=0), TrajectoryOutputs(step=1)]
 
-        assert (
-            simulation.outputs[0].set_model_system_ref() is simulation.model_system[0]
-        )
-        assert (
-            simulation.outputs[1].set_model_system_ref() is simulation.model_system[1]
+        assert all(
+            output.set_model_system_ref() is None for output in simulation.outputs
         )
 
-    def test_trajectory_output_uses_source_step_before_position(self):
+    def test_trajectory_coordinates_do_not_establish_a_reference(self):
         simulation = generate_simulation()
         simulation.model_system = [
-            ModelSystem(name='frame_0', time_step=0),
-            ModelSystem(name='frame_10', time_step=10),
+            ModelSystem(name='frame_0', step=0),
+            ModelSystem(name='frame_10', step=10),
         ]
         simulation.outputs = [TrajectoryOutputs(step=10), TrajectoryOutputs(step=0)]
 
-        assert (
-            simulation.outputs[0].set_model_system_ref() is simulation.model_system[1]
-        )
-        assert (
-            simulation.outputs[1].set_model_system_ref() is simulation.model_system[0]
+        assert all(
+            output.set_model_system_ref() is None for output in simulation.outputs
         )
 
     def test_trajectory_output_needs_unique_step_match(self):
         simulation = generate_simulation()
         simulation.model_system = [
-            ModelSystem(name='frame_a', time_step=10),
-            ModelSystem(name='frame_b', time_step=10),
+            ModelSystem(name='frame_a', step=10),
+            ModelSystem(name='frame_b', step=10),
         ]
         simulation.outputs = [TrajectoryOutputs(step=10), TrajectoryOutputs(step=20)]
 
@@ -227,7 +223,7 @@ class TestOutputs:
         self, model_systems: list[ModelSystem], outputs_list: list[Outputs]
     ):
         """
-        Test the `set_model_system_ref` method with 1-1 mapping between model_system and outputs.
+        Only a sole static candidate can be inferred; several systems require a source link.
 
         Args:
             model_systems (list[ModelSystem]): List of `ModelSystem` objects to be tested.
@@ -243,22 +239,13 @@ class TestOutputs:
 
             model_system_ref = output.set_model_system_ref()
 
-            if len(model_systems) == len(outputs_list) and len(model_systems) > 0:
-                assert model_system_ref == model_systems[i]
-                assert model_system_ref.name == f'system_{i}'
-            elif len(model_systems) > 0:
-                assert model_system_ref == model_systems[-1]
+            if len(model_systems) == 1:
+                assert model_system_ref is model_systems[0]
             else:
                 assert model_system_ref is None
 
-    def test_set_model_system_ref_prefers_representative_system_on_mismatch(self):
-        """
-        When model_system and outputs lengths mismatch, use representative_system_index.
-
-        This validates the fallback chain: with 3 model_systems and 2 outputs, the
-        1:1 mapping does not apply, so `set_model_system_ref()` should use
-        `representative_system_index` instead of later fallbacks.
-        """
+    def test_representative_selection_is_not_output_correspondence(self):
+        """A representative flag is not an output/configuration association."""
         simulation = generate_simulation()
         simulation.model_system = [
             ModelSystem(name='system_0'),
@@ -273,8 +260,7 @@ class TestOutputs:
         output.m_parent_index = 0
 
         model_system_ref = output.set_model_system_ref()
-        assert model_system_ref == simulation.model_system[0]
-        assert model_system_ref.name == 'system_0'
+        assert model_system_ref is None
 
     @pytest.mark.parametrize(
         'model_method',

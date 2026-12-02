@@ -261,7 +261,7 @@ class GeometryOptimization(SerialWorkflow):
         logger = self.map_inputs.__annotations__['logger']
         if self.method.initial_system is None and archive.data:
             systems = ordered_configurations(
-                archive.data.model_system, step_attribute='time_step'
+                archive.data.model_system, step_attribute='step'
             )
             if systems:
                 self.method.initial_system = systems[0]
@@ -353,11 +353,11 @@ class GeometryOptimization(SerialWorkflow):
         )
 
         systems = ordered_configurations(
-            archive.data.model_system, step_attribute='time_step'
+            archive.data.model_system, step_attribute='step'
         )
         for n, model_system in enumerate(systems):
             task = Task(
-                name=configuration_label(model_system, n, step_attribute='time_step'),
+                name=configuration_label(model_system, n, step_attribute='step'),
                 outputs=[Link(name='Model System', section=model_system)],
             )
             self.tasks.append(task)

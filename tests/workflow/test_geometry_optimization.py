@@ -35,8 +35,8 @@ class TestGeometryOptimization:
         self, archive, logger, steps, expected_indices, expected_steps
     ):
         archive.data.model_system = [
-            ModelSystem(time_step=0),
-            ModelSystem(time_step=10),
+            ModelSystem(step=0),
+            ModelSystem(step=10),
         ]
         archive.data.outputs = [
             TrajectoryOutputs(
@@ -48,6 +48,13 @@ class TestGeometryOptimization:
         ]
         source_outputs = list(archive.data.outputs)
         for output in source_outputs:
+            matches = [
+                system
+                for system in archive.data.model_system
+                if system.step == output.step
+            ]
+            if len(matches) == 1:
+                output.model_system_ref = matches[0]
             output.normalize(archive, logger)
         archive.workflow2 = GeometryOptimization()
         archive.workflow2.normalize(archive, logger)
@@ -68,7 +75,7 @@ class TestGeometryOptimization:
             if output.step in [None, 5]:
                 assert output.model_system_ref is None
             else:
-                assert output.model_system_ref.time_step == output.step
+                assert output.model_system_ref.step == output.step
 
     @pytest.mark.parametrize(
         'threshold, threshold_type, delta_energies, converged',

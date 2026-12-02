@@ -99,6 +99,8 @@ def test_serial_container_can_include_a_parallel_child(archive, logger):
 def test_time_only_sparse_links_and_workflow_order(archive, logger):
     archive.data.model_system = [ModelSystem(time=10), ModelSystem(time=0)]
     archive.data.outputs = [TrajectoryOutputs(time=time) for time in [10, 0, 5]]
+    archive.data.outputs[0].model_system_ref = archive.data.model_system[0]
+    archive.data.outputs[1].model_system_ref = archive.data.model_system[1]
     for output in archive.data.outputs:
         output.normalize(archive, logger)
     assert archive.data.outputs[0].model_system_ref is archive.data.model_system[0]
@@ -115,7 +117,7 @@ def test_time_only_sparse_links_and_workflow_order(archive, logger):
 
 @pytest.mark.parametrize(
     'coordinates, label',
-    [({'time_step': 10}, 'Step 10'), ({'time': 2.5}, 'Time 2.5 ps')],
+    [({'step': 10}, 'Step 10'), ({'time': 2.5}, 'Time 2.5 ps')],
 )
 def test_structure_only_task_uses_its_source_coordinate(
     coordinates, label, archive, logger

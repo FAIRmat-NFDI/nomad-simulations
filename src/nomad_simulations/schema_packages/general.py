@@ -262,17 +262,24 @@ class Simulation(BaseSimulation, Schema):
             Simulation.set_composition_formula(system_parent=child)
 
     @log
-    def _validate_and_set_representative_system(self) -> None:
-        """Honor a selected representative at any index and diagnose ambiguity.
+    def _validate_and_set_representative_system(self) -> bool:
+        """Select one representative and report whether it was newly promoted.
 
-        An unmarked archive retains the documented last-stored-system fallback.
-        The parser suite sets that choice explicitly; the schema does not impose
-        it on other producers. Indices are canonical nonnegative archive indices.
+        Any parser/producer may select a system at any index. A single flag takes
+        precedence over the index; multiple flags keep the last flagged system
+        with a warning. Without flags, honor a valid supplied index, otherwise
+        warn and select the last stored system. Unlike the previous fallback,
+        indices are canonical nonnegative indices on the first pass, and a
+        supplied index is honored when flags are absent.
+
+        Return True only when the selected system was not already flagged.
+        This promotion signal follows PR #529 and supports parent-level callers
+        that have not prepared the selection before normalizing their children.
         """
         logger = self._validate_and_set_representative_system.__annotations__['logger']
         if not self.model_system:
             logger.error('No system information reported.')
-            return
+            return False
         flagged = [
             i for i, system in enumerate(self.model_system) if system.is_representative
         ]
@@ -294,15 +301,17 @@ class Simulation(BaseSimulation, Schema):
             logger.warning(
                 'Multiple representative systems found, one allowed. Keeping one selected system.'
             )
-            selected = selected if selected in flagged else flagged[-1]
+            selected = flagged[-1]
         elif selected is None:
             logger.warning(
                 'No representative system selected; using the last saved system.'
             )
             selected = len(self.model_system) - 1
+        promoted = not self.model_system[selected].is_representative
         for i, system in enumerate(self.model_system):
             system.is_representative = i == selected
         self.representative_system_index = selected
+        return promoted
 
     def _validate_representative_components(self, logger: 'BoundLogger') -> None:
         """Report incomplete selected data without copying it from another frame."""
@@ -351,7 +360,13 @@ class Simulation(BaseSimulation, Schema):
         super(Schema, self).normalize(archive, logger)
 
         # Validate that there is exactly one representative system and set the index
-        self._validate_and_set_representative_system(logger=logger)
+        if self._validate_and_set_representative_system(logger=logger):
+            # PR #529: a representative promoted by a direct/late parent call
+            # still needs analysis. Ordinary recursive normalization prepares
+            # selection early, so this does not repeat that analysis.
+            self.model_system[self.representative_system_index].normalize(
+                archive, logger
+            )
         self._validate_representative_components(logger)
 
         # Setting up the `branch_depth` in the parent-child tree

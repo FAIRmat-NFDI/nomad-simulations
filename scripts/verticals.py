@@ -384,8 +384,9 @@ single-point calculation. `TrajectoryOutputs` extends `Outputs` directly for one
 point in an ordered configuration progression, such as a geometry optimization
 or molecular dynamics trajectory. Its optional `step` records the source process
 or iteration index, which can be sparse or start at a nonzero offset. It is not
-necessarily the output's list index. Match it to `ModelSystem.time_step` when
-available, or retain an explicit `model_system_ref`.
+necessarily the output's list index. `model_system_ref` identifies the actual
+configuration independently of its optional source coordinates. Several outputs
+can reuse one system or method; neither target needs a stored reverse reference.
 
 Parsers should establish `model_system_ref` from the source record shared by a
 configuration and its calculated properties, even when structures and outputs
@@ -402,10 +403,12 @@ Physical `time` is optional: geometry-optimization steps need no time, while MD
 can provide elapsed simulated physical time in picoseconds. Step zero and time
 zero are valid values. Neither the trajectory class nor a step index establishes
 physical dynamics; wall-clock and CPU timings are separate quantities.
-`ModelSystem.time` provides the corresponding physical coordinate for saved
-structures. A unique source-step match takes precedence; time-only observations
-can match a unique saved structure at the same physical time. Unmatched sparse
-observations remain unlinked unless the parser provides an explicit reference.
+`ModelSystem.step` and `ModelSystem.time` are optional independent provenance for
+saved structures, including structure-only series. They are not mirrored keys
+required to link an output. Trajectory outputs without a source-proven reference
+remain unlinked: equal counts, matching step/time values and representative
+status do not establish correspondence. For static outputs the schema can use
+the sole available system; with several systems the producer supplies the link.
 
 A serial container connects each task to its immediate predecessor, regardless
 of execution timestamps or additional structure/method inputs. Generic and
