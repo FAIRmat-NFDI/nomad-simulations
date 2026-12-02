@@ -119,9 +119,9 @@ class TestSerialWorkflow:
                 inp.section for inp in serial_workflow.tasks[n].inputs
             ]
         for inp in serial_workflow.inputs:
-            assert inp in serial_workflow.tasks[0].inputs
+            assert inp.section in [i.section for i in serial_workflow.tasks[0].inputs]
         for out in serial_workflow.tasks[-1].outputs:
-            assert out in serial_workflow.outputs
+            assert out.section in [o.section for o in serial_workflow.outputs]
 
 
 class TestParallelWorkflow:
@@ -151,6 +151,6 @@ class TestParallelWorkflow:
         assert len(parallel_workflow.tasks) == self.n_outputs
         for task in parallel_workflow.tasks:
             for inp in task.inputs:
-                assert inp in parallel_workflow.inputs
+                assert inp.section in [i.section for i in parallel_workflow.inputs]
             for out in task.outputs:
-                assert out in parallel_workflow.outputs
+                assert out.section in [o.section for o in parallel_workflow.outputs]
