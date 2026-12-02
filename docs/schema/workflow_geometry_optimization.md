@@ -2,29 +2,6 @@
 
 **Purpose:** Geometry-optimization workflow with convergence-aware method/results modeling
 
-## Notes
-
-Generated tasks link directly to their physical outputs and source-associated
-structures. Complete unique source steps determine order, then complete unique
-physical times; otherwise storage order is retained. Repeated source steps
-retain restart order. Ordering does not move archive sections or change paths.
-When outputs are absent, tasks refer directly to saved structures. Task labels
-use a known step or time; `Task <ordinal>` is a display fallback, not
-an inferred source iteration.
-
-Serial tasks depend on their immediate predecessor while retaining structure
-and method inputs. Generic and parallel workflows support branching.
-Convergence paths relative to an output use the final ordered observation;
-absolute paths start at the archive root. The initial structure is the earliest
-saved configuration unless supplied explicitly, independently of the
-representative chosen for structural analysis.
-
-Total-energy values may have different sampling from saved structures and the
-reported optimization count. Supplied values and counts are preserved. Missing
-energy values are collected from available output observations in trajectory
-order, using the last `TotalEnergy` entry when it has a value. This is the
-normalizer's selection convention, not a general ordering of repeated energies.
-
 
 ## Relationship map
 

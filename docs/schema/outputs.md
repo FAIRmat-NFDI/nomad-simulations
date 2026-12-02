@@ -2,49 +2,6 @@
 
 **Purpose:** Base output structure and common property definitions
 
-## Notes
-
-One `Outputs` section stores calculated properties for a system configuration.
-`model_system_ref` and `model_method_ref` identify its structure and method.
-Parsers map these references from the source; structure and property storage
-frequencies need not match.
-
-`TrajectoryOutputs` adds optional source `step` and physical `time` for an
-ordered progression, such as geometry optimization or molecular dynamics.
-Steps can be sparse, start at a nonzero offset or repeat after a restart; they
-are not archive list indices. Physical time is optional, and zero is valid.
-
-`ModelSystem.step` and `ModelSystem.time` describe saved structures independently,
-including structures without properties. They need not mirror an output's
-coordinates. References establish correspondence; coordinate equality does not.
-A trajectory output with no source-established structure reference stays
-unlinked. A static output can use the sole available system.
-
-Physical outputs live under `archive.data.outputs`. Workflow tasks in
-`archive.workflow2` link to those sections; workflow results hold aggregate
-properties and analysis separately.
-
-Within one output, `total_energies` holds total-energy values for the
-configuration, with components under each energy's `contributions`.
-`scf_steps`, when present, records the self-consistent iteration history for
-that configuration. SCF iterations are not additional trajectory configurations;
-classical MD generally has no SCF history.
-
-```text
-TrajectoryOutputs(step=0)
-    total_energies -> TotalEnergy
-    scf_steps     -> SCFSteps       # when an SCF calculation is performed
-
-TrajectoryOutputs(step=5)
-    total_energies -> TotalEnergy
-    scf_steps     -> SCFSteps
-```
-
-Repeated `total_energies` entries do not define a trajectory or an SCF axis.
-Their ordering is not prescribed by the schema. See the
-[geometry-optimization workflow](workflow_geometry_optimization.md) for task
-ordering, convergence and total-energy-series behavior.
-
 
 ## Relationship map
 
@@ -189,3 +146,6 @@ classDiagram
 | `is_converged` | m_bool(bool) | Flag indicating whether the calculation that yields this physical property is converged or not after a SCF or optimization process. This information is obtained from the workflow section. |
 
 
+## Related Pages
+
+- [Outputs](../explanation/outputs/overview.md)
