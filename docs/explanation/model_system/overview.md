@@ -198,6 +198,27 @@ This includes:
 
 These derived results depend on the structural data already present in the archive. For example, symmetry analysis depends on valid geometry, and chemical formulas depend on the available particle-state information.
 
+The representative may be at any index. Normalization honors one explicit
+`is_representative` flag, or a valid `Simulation.representative_system_index`
+when no flags are supplied. Without either selection, it warns and uses the
+last stored structure. Selection is prepared before model-system analysis so
+the representative is analyzed on the first normalization pass; its stored
+index is always nonnegative. Ambiguous or conflicting selections are diagnosed.
+
+The simulation parser suite explicitly selects the last frame and stores shared
+particle identity and hierarchy there once. This is a parser convention, not a
+restriction on other schema producers. The schema warns if the selected frame
+lacks positions, identity needed for analysis, or a hierarchy present on another
+frame; inconsistent particle/position counts produce an error. It does not move
+payloads or select another structure to hide incomplete data. An explicit
+hierarchy is not required for every simple atomic or crystalline system.
+
+For saved configuration series, optional `time_step` identifies the source
+process/iteration step and `time` records physical simulation time in ps.
+Neither is an archive list index or an execution timestamp. These coordinates
+can order workflow tasks and link property outputs independently of the
+representative selection and the frequency at which structures were saved.
+
 See [Normalization](../../schema_development/normalize.md) for more details on the normalization system across NOMAD simulations schema.
 
 ## Quick Start Examples

@@ -445,23 +445,46 @@ class TrajectoryOutputs(Outputs):
     )
 
     def set_model_system_ref(self) -> ModelSystem | None:
-        """Return the unique system at this step, or a positional 1:1 match.
+        """Match a unique source step, physical time, or coordinate-free 1:1 series.
 
         Step matching takes precedence when systems have ``time_step`` values.
-        Without system steps, position is used only for equal-length series.
+        With no comparable step coordinate, physical time may identify a unique
+        structure (allowing source floating-point precision). Position is used
+        only for equal-length series without system coordinates. Explicit
+        parser references are preserved by normalization.
         """
         if self.m_parent is None:
             return None
         systems = self.m_parent.model_system
         if not systems:
             return None
-        if any(system.time_step is not None for system in systems):
+        if self.step is not None and any(
+            system.time_step is not None for system in systems
+        ):
             matches = [
                 system
                 for system in systems
                 if self.step is not None and system.time_step == self.step
             ]
             return matches[0] if len(matches) == 1 else None
+        if self.time is not None and any(system.time is not None for system in systems):
+            matches = [
+                system
+                for system in systems
+                if system.time is not None
+                and np.isclose(
+                    system.time.to('second').magnitude,
+                    self.time.to('second').magnitude,
+                    rtol=1e-7,
+                    atol=0,
+                )
+            ]
+            return matches[0] if len(matches) == 1 else None
+        if any(
+            system.time_step is not None or system.time is not None
+            for system in systems
+        ):
+            return None
         if len(systems) == len(self.m_parent.outputs):
             return systems[self.m_parent_index]
         return None

@@ -54,10 +54,7 @@ class TestGeometryOptimization:
 
         ordered = [source_outputs[index] for index in expected_indices]
         results = archive.workflow2.results
-        if expected_steps is None:
-            assert results.steps is None
-        else:
-            assert list(results.steps) == expected_steps
+        assert 'steps' not in results.m_def.all_quantities
         assert list(results.energies.magnitude) == [
             output.total_energies[0].value.magnitude for output in ordered
         ]
@@ -143,7 +140,7 @@ class TestGeometryOptimization:
         'energies, ref_energy, ref_energy_diff',
         [
             ([1, 2, 3], 2, 1),
-            ([None, 2, 3], None, None),
+            ([None, 2, 3], 3, 1),
             ([1, 2, 2], 2, 1),
             ([1, 1, 1], 1, None),
             ([1, 2e18 * ureg('hartree'), 3], 8.71948944441434, -5.719489444414339),
@@ -253,7 +250,7 @@ class TestGeometryOptimization:
 
         # Verify tasks were created from model_system
         assert len(workflow.tasks) == 3, 'Should create 3 tasks from 3 model systems'
-        assert all(t.name.startswith('Step') for t in workflow.tasks), (
+        assert all(t.name.startswith('Saved configuration') for t in workflow.tasks), (
             'Task names should follow pattern'
         )
         assert all(len(t.outputs) == 1 for t in workflow.tasks), (
@@ -272,7 +269,7 @@ class TestGeometryOptimization:
 
         assert isinstance(task, Task)
         assert not isinstance(task, SinglePoint)
-        assert task.name == 'Step 0'
+        assert task.name == 'Saved configuration 0'
         assert len(task.outputs) == 1
         assert task.outputs[0].name == 'Outputs'
 
@@ -290,7 +287,7 @@ class TestGeometryOptimization:
         assert task.outputs[0].name == 'Outputs'
         assert isinstance(task.results, SinglePointResults)
         assert len(task.tasks) == 1
-        assert task.tasks[0].name == 'Step 0'
+        assert task.tasks[0].name == 'Saved configuration 0'
         assert task.tasks[0].outputs[0].section == output
 
     def test_link_task_by_timing_no_timing_info(self, logger, archive):
@@ -403,7 +400,7 @@ class TestGeometryOptimization:
         workflow._map_tasks_from_model_system(archive, logger)
 
         assert len(workflow.tasks) == 2
-        assert all(t.name.startswith('Step') for t in workflow.tasks)
+        assert all(t.name.startswith('Saved configuration') for t in workflow.tasks)
         assert all(t.outputs[0].name == 'Model System' for t in workflow.tasks)
 
     def test_map_tasks_from_outputs(self, logger, archive):
@@ -420,11 +417,11 @@ class TestGeometryOptimization:
         archive.data.outputs = [output0, output1]
         workflow = GeometryOptimization()
 
-        workflow._map_tasks_from_outputs(archive, logger)
+        workflow.normalize(archive, logger)
 
         assert len(workflow.tasks) == 2
-        assert workflow.tasks[0].name == 'Step 0'
-        assert workflow.tasks[1].name == 'Step 1'
+        assert workflow.tasks[0].name == 'Saved configuration 0'
+        assert workflow.tasks[1].name == 'Saved configuration 1'
         # Task 1 should be linked to Task 0
         assert len(workflow.tasks[1].inputs) == 1
         assert workflow.tasks[1].inputs[0].section == workflow.tasks[0]

@@ -15,15 +15,31 @@ available, or retain an explicit `model_system_ref`.
 
 Parsers should establish `model_system_ref` from the source record shared by a
 configuration and its calculated properties, even when structures and outputs
-are saved at different frequencies. Geometry-optimization workflows use complete,
-unique source steps to order tasks and result arrays; missing or repeated steps
-retain the timing/file-order fallback. `GeometryOptimizationResults.steps`
-records the output steps when all are known, aligned with its energy array.
+are saved at different frequencies. Serial workflows use complete, unique source
+steps to order generated tasks, otherwise comparable physical times, otherwise
+source/storage order. Repeated source steps preserve restart order. These are
+ordered views: archive lists and their reference paths stay in place.
+Geometry-optimization energy summaries have their own sampling; their lengths
+need not match saved structures or the source-reported optimization-step count.
+There is no top-level `GeometryOptimizationResults.steps` axis. Source coordinates
+remain on the corresponding output records.
 
 Physical `time` is optional: geometry-optimization steps need no time, while MD
 can provide elapsed simulated physical time in picoseconds. Step zero and time
 zero are valid values. Neither the trajectory class nor a step index establishes
 physical dynamics; wall-clock and CPU timings are separate quantities.
+`ModelSystem.time` provides the corresponding physical coordinate for saved
+structures. A unique source-step match takes precedence; time-only observations
+can match a unique saved structure at the same physical time. Unmatched sparse
+observations remain unlinked unless the parser provides an explicit reference.
+
+A serial container connects each task to its immediate predecessor, regardless
+of execution timestamps or additional structure/method inputs. Generic and
+parallel workflows retain branching. Geometry-optimization convergence targets
+with relative paths inspect the logically final output; absolute paths still
+start at the archive root. The workflow's initial structure is the earliest
+available saved structure unless explicitly supplied, independently of the
+representative chosen for structural analysis.
 
 These sections live under `archive.data.outputs`. This is distinct from the
 workflow graph `archive.workflow2`: its task-level `outputs` links reference the

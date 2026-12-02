@@ -13,6 +13,7 @@ from nomad_simulations.schema_packages.model_method import ModelMethod
 from nomad_simulations.schema_packages.model_system import ModelSystem
 from nomad_simulations.schema_packages.properties import ElectronicDensityOfStates
 from nomad_simulations.schema_packages.utils import log
+from nomad_simulations.schema_packages.utils.trajectory import ordered_configurations
 from nomad_simulations.schema_packages.workflow.trajectory import (
     FreeEnergyCalculations,
     Pressures,
@@ -138,6 +139,7 @@ The mode used affects both convergence behavior and computational efficiency. Di
         self,
         archive_or_task: EntryArchive | SimulationTask,
         logger: BoundLogger,
+        relative_output: ArchiveSection | None = None,
     ):
         """
         Extract the value to check for convergence from the archive / task.
@@ -173,7 +175,9 @@ The mode used affects both convergence behavior and computational efficiency. Di
 
         # Try each path in order (fallback logic)
         for path in paths:
-            value = self._resolve_path(archive_or_task, path, logger)
+            value = self._resolve_path(
+                archive_or_task, path, logger, relative_output=relative_output
+            )
             if value is not None:
                 # Handle arrays: for 'absolute' threshold_type, extract last iteration value
                 # For 'rms' and 'maximum', keep full array for aggregation
@@ -219,6 +223,7 @@ The mode used affects both convergence behavior and computational efficiency. Di
         archive_or_task: EntryArchive | SimulationTask,
         path: str,
         logger: BoundLogger,
+        relative_output: ArchiveSection | None = None,
     ):
         """
         Resolve a single path in the archive/task.
@@ -242,13 +247,20 @@ The mode used affects both convergence behavior and computational efficiency. Di
             # Determine starting point based on path prefix
             if path.startswith('@.'):
                 # Explicit relative path (JMESPath-inspired current node)
-                if (root := self._resolve_relative_root(archive_or_task)) is None:
+                root = (
+                    relative_output
+                    if relative_output is not None
+                    else self._resolve_relative_root(archive_or_task)
+                )
+                if root is None:
                     return None
                 path_parts = path[2:].split('.')  # Strip '@.' prefix
             elif path.startswith('workflow2.') or path.startswith('archive.'):
                 # Absolute path from archive root
-                root = archive_or_task
+                root = archive_or_task.m_root()
                 path_parts = path.split('.')
+                if path_parts[0] == 'archive':
+                    path_parts = path_parts[1:]
             else:
                 # No valid prefix - path must be explicit
                 logger.warning(
@@ -430,6 +442,7 @@ The mode used affects both convergence behavior and computational efficiency. Di
         self,
         archive_or_task: EntryArchive | SimulationTask,
         logger: BoundLogger,
+        relative_output: ArchiveSection | None = None,
     ) -> bool | None:
         """
         Check if convergence criterion is met.
@@ -445,7 +458,9 @@ The mode used affects both convergence behavior and computational efficiency. Di
         self._convert_to_pint()
 
         try:
-            value = self._get_convergence_value(archive_or_task, logger)
+            value = self._get_convergence_value(
+                archive_or_task, logger, relative_output=relative_output
+            )
             if value is None:
                 return None
 
@@ -832,7 +847,7 @@ class SimulationWorkflow(Workflow, SimulationTask):
             logger.warning('Tasks are predefined and will not generate from outputs.')
             return
 
-        outputs = self._sort_outputs_by_wall_start(archive.data.outputs)
+        outputs = self._ordered_outputs(archive.data.outputs)
         tasks = []
         parent_n = 0
         root_n = 0
@@ -842,11 +857,22 @@ class SimulationWorkflow(Workflow, SimulationTask):
                 outputs=[Link(name='Outputs', section=output)],
             )
             tasks.append(task)
-            parent_n, root_n = self._link_task_by_timing(
+            parent_n, root_n = self._link_generated_task(
                 task, output, outputs, tasks, n, parent_n, root_n
             )
 
         self.tasks.extend(tasks)
+
+    def _ordered_outputs(self, outputs) -> list:
+        return self._sort_outputs_by_wall_start(outputs)
+
+    def _link_generated_task(self, *args) -> tuple[int, int]:
+        """Generic workflows may infer a branching graph from execution timing."""
+        return self._link_task_by_timing(*args)
+
+    def _convergence_output(self, archive: EntryArchive):
+        """Optional physical-output context for relative convergence paths."""
+        return None
 
     @staticmethod
     def _sort_outputs_by_wall_start(outputs) -> list:
@@ -909,8 +935,14 @@ class SimulationWorkflow(Workflow, SimulationTask):
 
         # Normalize each convergence target and collect results
         convergence_status = {}  # Map target -> is_reached
+        relative_output = self._convergence_output(archive)
         for target in convergence_targets:
-            is_reached = target.normalize(archive, logger)
+            kwargs = (
+                {'relative_output': relative_output}
+                if relative_output is not None
+                else {}
+            )
+            is_reached = target.normalize(archive, logger, **kwargs)
             convergence_status[target] = is_reached
 
         # Create WorkflowConvergenceResults if needed.
@@ -1006,6 +1038,13 @@ class SerialWorkflow(SimulationWorkflow):
     Base class for workflows where tasks are executed sequentially.
     """
 
+    def _ordered_outputs(self, outputs) -> list:
+        return ordered_configurations(outputs)
+
+    def _link_generated_task(self, *args) -> tuple[int, int]:
+        # Serial edges are established once below, independently of wall times.
+        return args[-2], args[-1]
+
     @log
     def map_outputs(self, archive: EntryArchive, logger: BoundLogger) -> None:
         if not self.results:
@@ -1020,24 +1059,48 @@ class SerialWorkflow(SimulationWorkflow):
             logger.error(INCORRECT_N_TASKS)
             return
 
-        # link tasks sequentially
+        def resolved(section):
+            return section.m_resolved() if section is not None else None
+
+        sibling_tasks = {
+            id(resolved(task.task if isinstance(task, TaskReference) else task))
+            for task in self.tasks
+        }
+
+        # Link every sibling to its immediate predecessor. Existing structure,
+        # method or external-task inputs must not suppress the serial edge.
         for n, task in enumerate(self.tasks):
-            if task.inputs:
-                continue
             if n == 0:
                 inputs = self.inputs
+                predecessor = None
             else:
                 previous_task = self.tasks[n - 1]
+                predecessor = resolved(
+                    previous_task.task
+                    if isinstance(previous_task, TaskReference)
+                    else previous_task
+                )
                 inputs = [
                     Link(
                         name='Linked task',
-                        section=previous_task.task
-                        if isinstance(previous_task, TaskReference)
-                        else previous_task,
+                        section=predecessor,
                     )
                 ]
-
-            task.inputs.extend([inp for inp in inputs if inp not in task.inputs])
+            retained_inputs = []
+            for link in task.inputs:
+                target = resolved(link.section)
+                if id(target) in sibling_tasks and target is not predecessor:
+                    logger.warning(
+                        'Removing a non-predecessor dependency from a serial workflow.',
+                        task=task.name,
+                    )
+                else:
+                    retained_inputs.append(link)
+            task.inputs = retained_inputs
+            linked = [resolved(link.section) for link in task.inputs]
+            task.inputs.extend(
+                link for link in inputs if resolved(link.section) not in linked
+            )
 
         # add outputs of last task to outputs
         self.outputs.extend(
@@ -1049,6 +1112,10 @@ class ParallelWorkflow(SimulationWorkflow):
     """
     Base class for workflows where tasks are executed concurrently.
     """
+
+    def _link_generated_task(self, *args) -> tuple[int, int]:
+        # A parallel container does not acquire serial edges from wall clocks.
+        return args[-2], args[-1]
 
     def normalize(self, archive: EntryArchive, logger: BoundLogger) -> None:
         super().normalize(archive, logger=logger)
