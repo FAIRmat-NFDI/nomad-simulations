@@ -2,6 +2,29 @@
 
 **Purpose:** Geometry-optimization workflow with convergence-aware method/results modeling
 
+## Notes
+
+Generated tasks link directly to their physical outputs and source-associated
+structures. Complete unique source steps determine order, then complete unique
+physical times; otherwise storage order is retained. Repeated source steps
+retain restart order. Ordering does not move archive sections or change paths.
+When outputs are absent, tasks refer directly to saved structures. Task labels
+use a known step or time; `Task <ordinal>` is a display fallback, not
+an inferred source iteration.
+
+Serial tasks depend on their immediate predecessor while retaining structure
+and method inputs. Generic and parallel workflows support branching.
+Convergence paths relative to an output use the final ordered observation;
+absolute paths start at the archive root. The initial structure is the earliest
+saved configuration unless supplied explicitly, independently of the
+representative chosen for structural analysis.
+
+Total-energy values may have different sampling from saved structures and the
+reported optimization count. Supplied values and counts are preserved. Missing
+energy values are collected from available output observations in trajectory
+order, using the last `TotalEnergy` entry when it has a value. This is the
+normalizer's selection convention, not a general ordering of repeated energies.
+
 
 ## Relationship map
 
@@ -117,7 +140,7 @@ classDiagram
 |---|---|---|
 | `is_single_point_converged` | m_bool(bool) | <details><summary>Aggregated SCF convergence status across all optimization steps.</summary>Aggregated SCF convergence status across all optimization steps.<br>Returns True if all SCF runs in all optimization steps converged to their<br>specified targets (defined in `method.single_point_convergence_targets`).<br>Returns False if any SCF run failed to converge. Returns None if no<br>convergence data is available.<br>This value is computed during normalization by aggregating convergence results<br>from all SinglePoint tasks using the JMESPath query:<br>`workflow2.tasks[*].results.convergence[*].is_reached`<br>The aggregation logic is: `all(all(step_results) for step_results in all_results)`<br>Example:<br>For a geometry optimization with 3 steps:<br>- Step 0: [True, True] (2 SCF targets, both converged)<br>- Step 1: [True, True]<br>- Step 2: [True, False] (second target failed)<br>→ is_single_point_converged = False<br>Note: This field currently provides only aggregate information. Per-step<br>convergence status should be retrieved from individual task results:<br>`workflow2.tasks[step_index].results.convergence`<br>See also:<br>- `method.single_point_convergence_targets`: SCF convergence criteria<br>- `is_converged`: Geometry-level convergence status<br>- `convergence`: Per-target geometry convergence results</details> |
 | `n_steps` | m_int32(int) | Source-reported number of optimization steps, when available. Otherwise the number of saved output records. This is independent of the number of saved structures or samples in an independently reported property. |
-| `energies` | m_float64(float64) (shape: ['*']) | <details><summary>Energy summary in its reported sampling order.</summary>Energy summary in its reported sampling order. When derived here, it<br>contains the available total-energy observations in trajectory order.<br>Its sampling need not match saved structures or `n_steps`. Source step<br>and physical-time coordinates belong to the individual output records;<br>no top-level step array is inferred for an independently supplied series.</details> |
+| `energies` | m_float64(float64) (shape: ['*']) | <details><summary>Total-energy values in their reported sampling order.</summary>Total-energy values in their reported sampling order. When derived here, it<br>contains the available total-energy observations in trajectory order.<br>Its sampling need not match saved structures or `n_steps`. Source step<br>and physical-time coordinates belong to the individual output records;<br>independently supplied values retain their own sampling.</details> |
 | `final_energy_difference` | m_float64(float64) | The difference in the energy_total between the last two steps during optimization. |
 | `final_force_maximum` | m_float64(float64) | The maximum net force in the last optimization step. |
 | `final_displacement_maximum` | m_float64(float64) | The maximum displacement in the last optimization step with respect to previous. |

@@ -3,6 +3,33 @@
 from math import isfinite
 
 
+def configuration_time_seconds(section) -> float | None:
+    """Return a finite physical coordinate, independently of any references."""
+    time = getattr(section, 'time', None)
+    if time is None:
+        return None
+    try:
+        value = float(time.to('second').magnitude)
+    except (AttributeError, TypeError, ValueError):
+        return None
+    return value if isfinite(value) else None
+
+
+def validate_configuration_coordinates(section, logger) -> None:
+    """Diagnose unusable time without inferring coordinates or matching links.
+
+    Missing coordinates and repeated source steps are valid. A reference may
+    reuse a structure, so its target need not carry equal step/time values.
+    """
+    if (
+        getattr(section, 'time', None) is not None
+        and configuration_time_seconds(section) is None
+    ):
+        logger.warning(
+            'Invalid physical configuration time; time ordering is unavailable.'
+        )
+
+
 def ordered_configurations(sections, step_attribute='step') -> list:
     """Use complete unique source steps, then physical times, then source order.
 
@@ -20,11 +47,8 @@ def ordered_configurations(sections, step_attribute='step') -> list:
 
     times = []
     for section in sections:
-        time = getattr(section, 'time', None)
-        if time is None:
-            return sections
-        value = float(time.to('second').magnitude)
-        if not isfinite(value):
+        value = configuration_time_seconds(section)
+        if value is None:
             return sections
         times.append(value)
     if len(set(times)) == len(times):
@@ -35,11 +59,14 @@ def ordered_configurations(sections, step_attribute='step') -> list:
 
 
 def configuration_label(section, index, step_attribute='step') -> str:
-    """Label source coordinates without manufacturing a missing step number."""
+    """Name a generated task using a source coordinate or a display ordinal.
+
+    The fallback ordinal identifies a generated task, not a source iteration.
+    """
     step = getattr(section, step_attribute, None)
     if step is not None:
         return f'Step {step}'
     time = getattr(section, 'time', None)
-    if time is not None:
+    if configuration_time_seconds(section) is not None:
         return f'Time {time.to("ps").magnitude:g} ps'
-    return f'Saved configuration {index}'
+    return f'Task {index}'

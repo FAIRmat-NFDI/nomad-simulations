@@ -257,7 +257,7 @@ class TestGeometryOptimization:
 
         # Verify tasks were created from model_system
         assert len(workflow.tasks) == 3, 'Should create 3 tasks from 3 model systems'
-        assert all(t.name.startswith('Saved configuration') for t in workflow.tasks), (
+        assert all(t.name.startswith('Task') for t in workflow.tasks), (
             'Task names should follow pattern'
         )
         assert all(len(t.outputs) == 1 for t in workflow.tasks), (
@@ -276,7 +276,7 @@ class TestGeometryOptimization:
 
         assert isinstance(task, Task)
         assert not isinstance(task, SinglePoint)
-        assert task.name == 'Saved configuration 0'
+        assert task.name == 'Task 0'
         assert len(task.outputs) == 1
         assert task.outputs[0].name == 'Outputs'
 
@@ -294,7 +294,7 @@ class TestGeometryOptimization:
         assert task.outputs[0].name == 'Outputs'
         assert isinstance(task.results, SinglePointResults)
         assert len(task.tasks) == 1
-        assert task.tasks[0].name == 'Saved configuration 0'
+        assert task.tasks[0].name == 'Task 0'
         assert task.tasks[0].outputs[0].section == output
 
     def test_link_task_by_timing_no_timing_info(self, logger, archive):
@@ -407,7 +407,7 @@ class TestGeometryOptimization:
         workflow._map_tasks_from_model_system(archive, logger)
 
         assert len(workflow.tasks) == 2
-        assert all(t.name.startswith('Saved configuration') for t in workflow.tasks)
+        assert all(t.name.startswith('Task') for t in workflow.tasks)
         assert all(t.outputs[0].name == 'Model System' for t in workflow.tasks)
 
     def test_map_tasks_from_outputs(self, logger, archive):
@@ -427,8 +427,8 @@ class TestGeometryOptimization:
         workflow.normalize(archive, logger)
 
         assert len(workflow.tasks) == 2
-        assert workflow.tasks[0].name == 'Saved configuration 0'
-        assert workflow.tasks[1].name == 'Saved configuration 1'
+        assert workflow.tasks[0].name == 'Task 0'
+        assert workflow.tasks[1].name == 'Task 1'
         # Task 1 should be linked to Task 0
         assert len(workflow.tasks[1].inputs) == 1
         assert workflow.tasks[1].inputs[0].section == workflow.tasks[0]

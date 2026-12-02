@@ -40,6 +40,9 @@ from nomad_simulations.schema_packages.properties import (
     Volume,
     XASSpectrum,
 )
+from nomad_simulations.schema_packages.utils.trajectory import (
+    validate_configuration_coordinates,
+)
 
 from .common import SimulationTime
 
@@ -424,6 +427,10 @@ class TrajectoryOutputs(Outputs):
         geometry-optimization iterations. This is not wall-clock or CPU time.
         """,
     )
+
+    def normalize(self, archive: 'EntryArchive', logger: 'BoundLogger') -> None:
+        super().normalize(archive, logger)
+        validate_configuration_coordinates(self, logger)
 
     def set_model_system_ref(self) -> ModelSystem | None:
         """Use the producer's source-derived reference for this observation.

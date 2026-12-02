@@ -1,4 +1,4 @@
-"""Representative promotion scenarios from PR #529 and the agreed contract."""
+"""Representative selection, promotion and identity diagnostics."""
 
 import pytest
 from ase.build import bulk
@@ -28,10 +28,10 @@ def logger():
         ([['He'], None], None, 2, None),
     ],
 )
-def test_representative_identity_cases_from_pr529(
+def test_representative_identity_availability(
     symbols, selected, count, expected_formula, logger
 ):
-    """Keep #529's scenarios, with diagnostics rather than implicit copying."""
+    """Diagnose missing representative identity without copying other frames."""
     systems = [
         ModelSystem(
             positions=[[0, 0, 0]] * (count if i == len(symbols) - 1 else 1),

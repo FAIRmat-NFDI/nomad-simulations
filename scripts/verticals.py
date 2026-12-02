@@ -105,6 +105,28 @@ VERTICALS = {
     'workflow_geometry_optimization': {
         'title': 'Geometry Optimization Workflow',
         'purpose': 'Geometry-optimization workflow with convergence-aware method/results modeling',
+        'notes': """
+Generated tasks link directly to their physical outputs and source-associated
+structures. Complete unique source steps determine order, then complete unique
+physical times; otherwise storage order is retained. Repeated source steps
+retain restart order. Ordering does not move archive sections or change paths.
+When outputs are absent, tasks refer directly to saved structures. Task labels
+use a known step or time; `Task <ordinal>` is a display fallback, not
+an inferred source iteration.
+
+Serial tasks depend on their immediate predecessor while retaining structure
+and method inputs. Generic and parallel workflows support branching.
+Convergence paths relative to an output use the final ordered observation;
+absolute paths start at the archive root. The initial structure is the earliest
+saved configuration unless supplied explicitly, independently of the
+representative chosen for structural analysis.
+
+Total-energy values may have different sampling from saved structures and the
+reported optimization count. Supplied values and counts are preserved. Missing
+energy values are collected from available output observations in trajectory
+order, using the last `TotalEnergy` entry when it has a value. This is the
+normalizer's selection convention, not a general ordering of repeated energies.
+""",
         'sections': [
             'SerialWorkflow',
             'SimulationWorkflowMethod',
@@ -378,85 +400,46 @@ VERTICALS = {
         'title': 'Outputs',
         'purpose': 'Base output structure and common property definitions',
         'notes': """
-One `Outputs` section holds the calculated properties of a single system
-configuration, identified through `model_system_ref`; on its own it describes a
-single-point calculation. `TrajectoryOutputs` extends `Outputs` directly for one
-point in an ordered configuration progression, such as a geometry optimization
-or molecular dynamics trajectory. Its optional `step` records the source process
-or iteration index, which can be sparse or start at a nonzero offset. It is not
-necessarily the output's list index. `model_system_ref` identifies the actual
-configuration independently of its optional source coordinates. Several outputs
-can reuse one system or method; neither target needs a stored reverse reference.
+One `Outputs` section stores calculated properties for a system configuration.
+`model_system_ref` and `model_method_ref` identify its structure and method.
+Parsers map these references from the source; structure and property storage
+frequencies need not match.
 
-Parsers should establish `model_system_ref` from the source record shared by a
-configuration and its calculated properties, even when structures and outputs
-are saved at different frequencies. Serial workflows use complete, unique source
-steps to order generated tasks, otherwise comparable physical times, otherwise
-source/storage order. Repeated source steps preserve restart order. These are
-ordered views: archive lists and their reference paths stay in place.
-Geometry-optimization energy summaries have their own sampling; their lengths
-need not match saved structures or the source-reported optimization-step count.
-There is no top-level `GeometryOptimizationResults.steps` axis. Source coordinates
-remain on the corresponding output records.
+`TrajectoryOutputs` adds optional source `step` and physical `time` for an
+ordered progression, such as geometry optimization or molecular dynamics.
+Steps can be sparse, start at a nonzero offset or repeat after a restart; they
+are not archive list indices. Physical time is optional, and zero is valid.
 
-Physical `time` is optional: geometry-optimization steps need no time, while MD
-can provide elapsed simulated physical time in picoseconds. Step zero and time
-zero are valid values. Neither the trajectory class nor a step index establishes
-physical dynamics; wall-clock and CPU timings are separate quantities.
-`ModelSystem.step` and `ModelSystem.time` are optional independent provenance for
-saved structures, including structure-only series. They are not mirrored keys
-required to link an output. Trajectory outputs without a source-proven reference
-remain unlinked: equal counts, matching step/time values and representative
-status do not establish correspondence. For static outputs the schema can use
-the sole available system; with several systems the producer supplies the link.
+`ModelSystem.step` and `ModelSystem.time` describe saved structures independently,
+including structures without properties. They need not mirror an output's
+coordinates. References establish correspondence; coordinate equality does not.
+A trajectory output with no source-established structure reference stays
+unlinked. A static output can use the sole available system.
 
-A serial container connects each task to its immediate predecessor, regardless
-of execution timestamps or additional structure/method inputs. Generic and
-parallel workflows retain branching. Geometry-optimization convergence targets
-with relative paths inspect the logically final output; absolute paths still
-start at the archive root. The workflow's initial structure is the earliest
-available saved structure unless explicitly supplied, independently of the
-representative chosen for structural analysis.
+Physical outputs live under `archive.data.outputs`. Workflow tasks in
+`archive.workflow2` link to those sections; workflow results hold aggregate
+properties and analysis separately.
 
-These sections live under `archive.data.outputs`. This is distinct from the
-workflow graph `archive.workflow2`: its task-level `outputs` links reference the
-physical output sections, while its top-level `outputs` links reference
-`workflow2.results` by default. `SimulationWorkflowResults` holds workflow-level
-summaries under `workflow2.results`; it is not a physical output subclass.
-
-Within one `Outputs` section, the converged result and the SCF iteration history
-that produced it sit in separate subsections:
-
-- `Outputs.total_energies` (`repeats=True`) holds one or more `TotalEnergy`
-  sections, each the converged total energy of the configuration. Energy
-  components belong inside a `TotalEnergy` through its `contributions`
-  subsections; these need not be exhaustive, so the total is not necessarily
-  their sum. The schema currently defines neither an ordering nor a sequence
-  meaning for the repeated entries.
-- `Outputs.scf_steps` (`repeats=False`) holds a single `SCFSteps` with the
-  self-consistent iteration history for that same configuration.
-  `SCFSteps.energies_total` is the ordered sequence of total energies across SCF
-  iterations, converging to the configuration's total energy in `TotalEnergy`;
-  `SCFSteps.delta_energies_total` holds the differences between consecutive
-  values of that sequence.
-
-Conceptual geometry-optimization layout:
+Within one output, `total_energies` holds total-energy values for the
+configuration, with components under each energy's `contributions`.
+`scf_steps`, when present, records the self-consistent iteration history for
+that configuration. SCF iterations are not additional trajectory configurations;
+classical MD generally has no SCF history.
 
 ```text
-TrajectoryOutputs(step=0)                      # one configuration, no physical time
-    total_energies -> TotalEnergy              # converged total energy
-    scf_steps      -> SCFSteps.energies_total  # SCF iteration history for it
-
-TrajectoryOutputs(step=5)                      # source steps need not be consecutive
+TrajectoryOutputs(step=0)
     total_energies -> TotalEnergy
-    scf_steps      -> SCFSteps.energies_total
+    scf_steps     -> SCFSteps       # when an SCF calculation is performed
+
+TrajectoryOutputs(step=5)
+    total_energies -> TotalEnergy
+    scf_steps     -> SCFSteps
 ```
 
-For MD, a point can instead carry both identifiers, for example
-`TrajectoryOutputs(step=100, time=0.2)`, with `time` in picoseconds. SCF iterations
-remain inside each configuration's `scf_steps`, rather than becoming additional
-configuration outputs. Unordered structures or a generic workflow graph are not
-automatically trajectories.
+Repeated `total_energies` entries do not define a trajectory or an SCF axis.
+Their ordering is not prescribed by the schema. See the
+[geometry-optimization workflow](workflow_geometry_optimization.md) for task
+ordering, convergence and total-energy-series behavior.
 """,
         'sections': [
             'Outputs',

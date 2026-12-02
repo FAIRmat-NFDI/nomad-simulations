@@ -249,3 +249,24 @@ def test_missing_identity_is_diagnosed_without_schema_relocation(logger, caplog)
     MetainfoNormalizer().normalize(archive, logger)
     assert source.particle_states and not representative.particle_states
     assert 'missing particle identity' in caplog.text
+
+
+@pytest.mark.parametrize('value', [float('nan'), float('inf')])
+def test_invalid_time_is_diagnosed_without_changing_links(value, logger, caplog):
+    from nomad_simulations.schema_packages.utils.trajectory import (
+        configuration_label,
+        ordered_configurations,
+    )
+
+    system = ModelSystem(time=value, positions=[[0, 0, 0]])
+    observation = TrajectoryOutputs(time=value, model_system_ref=system)
+    other = TrajectoryOutputs(time=0)
+    archive = EntryArchive(
+        data=Simulation(model_system=[system], outputs=[observation, other])
+    )
+    system.normalize(archive, logger)
+    observation.normalize(archive, logger)
+    assert observation.model_system_ref is system
+    assert ordered_configurations([observation, other]) == [observation, other]
+    assert configuration_label(observation, 0) == 'Task 0'
+    assert 'Invalid physical configuration time' in caplog.text

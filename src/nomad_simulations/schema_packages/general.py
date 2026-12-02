@@ -263,18 +263,35 @@ class Simulation(BaseSimulation, Schema):
 
     @log
     def _validate_and_set_representative_system(self) -> bool:
-        """Select one representative and report whether it was newly promoted.
+        """Select exactly one representative and report newly promoted selection.
 
-        Any parser/producer may select a system at any index. A single flag takes
-        precedence over the index; multiple flags keep the last flagged system
-        with a warning. Without flags, honor a valid supplied index, otherwise
-        warn and select the last stored system. Unlike the previous fallback,
-        indices are canonical nonnegative indices on the first pass, and a
-        supplied index is honored when flags are absent.
+        Behavior
+        --------
+        - Empty systems: log an error and return False.
+        - One flag: honor it; warn if a supplied valid index disagrees.
+        - Multiple flags: warn and retain the last flagged system.
+        - No flags: honor a valid supplied index, including negative indexing;
+          otherwise warn and select the last saved system.
 
-        Return True only when the selected system was not already flagged.
-        This promotion signal follows PR #529 and supports parent-level callers
-        that have not prepared the selection before normalizing their children.
+        Side Effects
+        ------------
+        Sets one ``is_representative`` flag and canonicalizes
+        ``representative_system_index`` to a nonnegative archive index.
+        Logs invalid indices and ambiguous or conflicting selections.
+
+        Returns
+        -------
+        bool
+            True only if the selected system was not previously flagged.
+            Parent-level normalization uses this signal to analyze a newly
+            promoted representative when early selection has not run.
+
+        Notes
+        -----
+        Every producer may choose a representative at any index. Selection
+        does not reorder systems, infer identity, or relocate hierarchy data.
+        Ordinary traversal prepares selection before structural analysis and
+        downstream consumers. The method runs in O(n) over saved systems.
         """
         logger = self._validate_and_set_representative_system.__annotations__['logger']
         if not self.model_system:
@@ -361,7 +378,7 @@ class Simulation(BaseSimulation, Schema):
 
         # Validate that there is exactly one representative system and set the index
         if self._validate_and_set_representative_system(logger=logger):
-            # PR #529: a representative promoted by a direct/late parent call
+            # A representative promoted by a direct/late parent call
             # still needs analysis. Ordinary recursive normalization prepares
             # selection early, so this does not repeat that analysis.
             self.model_system[self.representative_system_index].normalize(

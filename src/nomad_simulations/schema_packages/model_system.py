@@ -45,6 +45,9 @@ from nomad.units import ureg
 
 from nomad_simulations.schema_packages.data_types import strictly_positive_int
 from nomad_simulations.schema_packages.utils import log
+from nomad_simulations.schema_packages.utils.trajectory import (
+    validate_configuration_coordinates,
+)
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -1962,6 +1965,7 @@ class ModelSystem(System, Representation):
         ):
             simulation._validate_and_set_representative_system(logger=logger)
         self._cache.clear()
+        validate_configuration_coordinates(self, logger)
         super().normalize(archive, logger)
 
         # Check and normalize periodic boundary conditions based on lattice vectors

@@ -166,11 +166,11 @@ class GeometryOptimizationResults(SimulationWorkflowResults):
         unit='joule',
         shape=['*'],
         description="""
-        Energy summary in its reported sampling order. When derived here, it
+        Total-energy values in their reported sampling order. When derived here, it
         contains the available total-energy observations in trajectory order.
         Its sampling need not match saved structures or `n_steps`. Source step
         and physical-time coordinates belong to the individual output records;
-        no top-level step array is inferred for an independently supplied series.
+        independently supplied values retain their own sampling.
         """,
     )
 

@@ -198,29 +198,26 @@ This includes:
 
 These derived results depend on the structural data already present in the archive. For example, symmetry analysis depends on valid geometry, and chemical formulas depend on the available particle-state information.
 
-The representative may be at any index. Normalization honors one explicit
-`is_representative` flag, or a valid `Simulation.representative_system_index`
-when no flags are supplied. Without either selection, it warns and uses the
-last stored structure. Selection is prepared before model-system analysis so
-the representative is analyzed on the first normalization pass; its stored
-index is always nonnegative. Ambiguous or conflicting selections are diagnosed.
+A producer may select any root frame as representative. Normalization uses one
+explicit `is_representative` flag; if several are set, it warns and keeps the last
+flagged frame. With no flags it honors a valid `representative_system_index`, or
+warns and selects the last saved frame. The stored index is nonnegative, and
+selection occurs before structural analysis on the first pass.
 
-Any parser/producer may select the appropriate frame. It is responsible for
-supplying the identity and hierarchy needed to analyze that selection. The
-schema warns if the selected frame
-lacks positions, identity needed for analysis, or a hierarchy present on another
-frame; inconsistent particle/position counts produce an error. It does not move
-payloads or select another structure to hide incomplete data. An explicit
-hierarchy is not required for every simple atomic or crystalline system.
+The selected frame must contain the data needed for its analysis. Missing
+positions or particle identity produce warnings; mismatched identity/position
+counts produce an error. A hierarchy present only on another frame is also
+reported. The schema preserves the producer's selection and data placement;
+a hierarchy is not required for every simple atomic or crystalline system.
 
-For saved configuration series, optional `step` identifies the source
-process/iteration step and `time` records physical simulation time in ps.
-Neither is an archive list index or an execution timestamp. These coordinates
-can order structure-only tasks and retain configuration provenance. Physical
-outputs identify their actual system and method through `model_system_ref` and
-`model_method_ref`; no reverse references or mirrored target coordinates are
-required. Output steps/times order the property observations independently.
-An initial/final structure without properties need not have an output section.
+Saved structures may carry optional source `step` and physical `time`, including
+when no calculated properties exist. Outputs carry their own observation
+coordinates and identify structures through `model_system_ref`. Coordinates are
+not archive indices, execution timings, matching keys or required mirrored
+values. Several observations may reference the same structure. Structure-only
+tasks use these coordinates for ordering, falling back to storage order when
+coordinates are incomplete or ambiguous. Non-finite times are diagnosed and
+excluded from time ordering; missing coordinates and restarted steps are valid.
 
 See [Normalization](../../schema_development/normalize.md) for more details on the normalization system across NOMAD simulations schema.
 
