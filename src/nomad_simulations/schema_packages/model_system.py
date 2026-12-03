@@ -1660,7 +1660,9 @@ class ModelSystem(System, Representation):
         return is_atomic
 
     def get_symbols_without_ghost_atoms(self) -> list[str]:
-        """Filter out ghost atoms to make composition formula."""
+        """Filter out ghost atoms to make chemical formula.
+        TODO: do same for subsystems.
+        """
         if self._cache.get('symbols_without_ghost_atoms') is not None:
             return self._cache['symbols_without_ghost_atoms']
 
