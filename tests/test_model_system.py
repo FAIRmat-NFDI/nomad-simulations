@@ -522,9 +522,24 @@ class TestModelSystem:
             # Top-level system: expect only one representation.
             assert len(sys.representations) == 1
 
-    def test_normalize_with_ghost_atom(self):
+    @pytest.mark.parametrize(
+        'defect_type, expected_composition, expected_space_group, expected_formula',
+        [
+            pytest.param('ghost', 'Fe(4)O(4)', 215, 'Fe4O4', id='ghost'),
+            pytest.param('vacancy', 'Fe(4)O(3)', 221, 'Fe4O3', id='vacancy'),
+        ],
+    )
+    def test_normalize_with_non_physical_atom(
+        self, defect_type, expected_composition, expected_space_group, expected_formula
+    ):
         atoms = ase.build.bulk('FeO', 'rocksalt', a=4.3, cubic=True)
-        atoms.append(ase.Atom(0, position=atoms.cell.cartesian_positions([0.25] * 3)))
+        if defect_type == 'vacancy':
+            oxygen_index = atoms.get_chemical_symbols().index('O')
+            atoms[oxygen_index].symbol = 'X'
+        elif defect_type == 'ghost':
+            atoms.append(
+                ase.Atom(0, position=atoms.cell.cartesian_positions([0.25] * 3))
+            )
         system = ModelSystem.from_ase_atoms(atoms, logger=logger)
         system.is_representative = True
         simulation = Simulation(model_system=[system])
@@ -533,13 +548,11 @@ class TestModelSystem:
         system.normalize(archive, logger)
         simulation.normalize(archive, logger)
 
-        assert system.composition_formula == 'Fe(4)O(4)'
-        space_group = system.symmetry.space_group_number if system.symmetry else None
-        hill_formula = system.chemical_formula.hill if system.chemical_formula else None
+        assert system.composition_formula == expected_composition
         assert system.type == 'bulk'
-        assert space_group == 215
+        assert system.symmetry.space_group_number == expected_space_group
         assert len(system.representations) == 2
-        assert hill_formula == 'Fe4O4'
+        assert system.chemical_formula.hill == expected_formula
 
     @pytest.mark.parametrize(
         'lattice_vectors, pbc, should_clear, description',
