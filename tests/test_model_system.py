@@ -525,11 +525,11 @@ class TestModelSystem:
     @pytest.mark.parametrize(
         'defect_type, expected_composition, expected_space_group, expected_formula',
         [
-            pytest.param('ghost', 'Fe(4)O(4)', 215, 'Fe4O4', id='ghost'),
-            pytest.param('vacancy', 'Fe(4)O(3)', 221, 'Fe4O3', id='vacancy'),
+            pytest.param('ghost', 'Fe(4)O(4)X(1)', 215, 'Fe4O4', id='ghost'),
+            pytest.param('vacancy', 'Fe(4)O(3)X(1)', 221, 'Fe4O3', id='vacancy'),
         ],
     )
-    def test_normalize_with_non_physical_atom(
+    def test_normalize_with_defects(
         self, defect_type, expected_composition, expected_space_group, expected_formula
     ):
         atoms = ase.build.bulk('FeO', 'rocksalt', a=4.3, cubic=True)

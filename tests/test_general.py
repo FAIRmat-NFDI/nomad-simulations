@@ -292,9 +292,9 @@ class TestSimulation:
             pytest.param([('H', 1), ('H', 1), ('O', 8)], 'H(2)O(1)', id='water'),
             pytest.param([('Fe', 26), ('O', 8)], 'Fe(1)O(1)', id='iron-oxide'),
             pytest.param(
-                [('Fe', 26), ('O', 8), ('X', 0)], 'Fe(1)O(1)', id='with-ghost-atom'
+                [('Fe', 26), ('O', 8), ('X', 0)], 'Fe(1)O(1)X(1)', id='with-ghost-atom'
             ),
-            pytest.param([('X', 0)], None, id='ghost-atom-only'),
+            pytest.param([('X', 0)], 'X(1)', id='ghost-atom-only'),
             pytest.param(
                 [('Fe', 26), ('O', 8), (None, 150)], None, id='with-unresolved-atom'
             ),
