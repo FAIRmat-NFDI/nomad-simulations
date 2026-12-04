@@ -45,6 +45,9 @@ from nomad.units import ureg
 
 from nomad_simulations.schema_packages.data_types import strictly_positive_int
 from nomad_simulations.schema_packages.utils import log
+from nomad_simulations.schema_packages.utils.trajectory import (
+    validate_configuration_coordinates,
+)
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -1270,7 +1273,7 @@ class ModelSystem(System, Representation):
 
     If the ModelSystem `is_representative`, proceeds with normalization. The time evolution of the
     ModelSystem is stored in a `list` format under `Simulation`, and for each element of that list,
-    `time_step` can be defined.
+    optional source `step` and physical `time` can be defined.
 
     It is composed of the sub-sections:
         - `Representation` containing alternative representations of the system
@@ -1376,13 +1379,28 @@ class ModelSystem(System, Representation):
         """,
     )  # TODO: remove, as main ModelSystem is now representative by default
 
-    # ? Check later when implementing `Outputs` if this quantity needs to be extended
-    time_step = Quantity(
+    step = Quantity(
         type=np.int32,
         description="""
-        Specific time snapshot of the ModelSystem. The time evolution is then encoded
-        in a list of ModelSystems under Computation where for each element this quantity defines
-        the time step.
+        Optional source calculation-step number for this saved configuration,
+        e.g. MD integration step 20 or geometry-optimization iteration 3. This
+        dimensionless provenance is useful even for structure-only sequences.
+        It is not the archive position, a physical time or an MD integration
+        interval. Values may be sparse or repeat after a restart. Leave unset
+        when unknown. Output associations are established independently through
+        `Outputs.model_system_ref`; matching coordinates are not required.
+        """,
+    )
+
+    time = Quantity(
+        type=np.float64,
+        unit='ps',
+        description="""
+        Optional elapsed physical simulation time for this saved configuration,
+        when reported. This configuration provenance is independent of output
+        references and is not inferred from referencing observations. It is not
+        an execution timestamp and does not imply a source step number. Leave
+        unset for sequences without physical time, such as optimization iterations.
         """,
     )
 
@@ -1950,6 +1968,7 @@ class ModelSystem(System, Representation):
         - Perform structural analysis and classification
         """
 
+        validate_configuration_coordinates(self, logger)
         super().normalize(archive, logger)
 
         # Check and normalize periodic boundary conditions based on lattice vectors
