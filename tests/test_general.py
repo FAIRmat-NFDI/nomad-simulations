@@ -424,8 +424,8 @@ class TestSimulation:
 @pytest.mark.parametrize(
     'initial_flags, expected_index, expected_flags',
     [
-        # 1) zero representatives → promote last, index -1 (first pass)
-        ([False, False, False], -1, [False, False, True]),
+        # 1) zero representatives → promote last with a canonical index
+        ([False, False, False], 2, [False, False, True]),
         # 2) multiple representatives → keep the last
         ([True, False, True, False], 2, [False, False, True, False]),
         # 3) exactly one representative → preserve it
@@ -442,12 +442,12 @@ def test_representative_selection(initial_flags, expected_index, expected_flags)
         ]
     )
 
-    # First pass: preserves the API’s special-casing (-1 means “last element”)
+    # First pass: index is canonical immediately
     sim.normalize(EntryArchive(), logger)
     assert sim.representative_system_index == expected_index
     assert [ms.is_representative for ms in sim.model_system] == expected_flags
 
-    # Second pass: flags unchanged; index becomes canonical (non-negative)
+    # Second pass: flags and canonical index remain unchanged
     sim.normalize(EntryArchive(), logger)
     assert [ms.is_representative for ms in sim.model_system] == expected_flags
     expected_canonical_index = expected_flags.index(True)
