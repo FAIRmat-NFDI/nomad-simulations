@@ -56,8 +56,8 @@ nav:
       - Workflow:
           - Overview: explanation/workflow/overview.md
           - Convergence: explanation/workflow/convergence.md
-      # - Outputs:
-      #     - Overview: explanation/outputs/overview.md
+      - Outputs:
+          - Overview: explanation/outputs/overview.md
   - Schema Development:
       - Overview: schema_development/overview.md
       - Contribution Guides:
