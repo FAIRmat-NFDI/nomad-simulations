@@ -40,9 +40,6 @@ from nomad_simulations.schema_packages.properties import (
     Volume,
     XASSpectrum,
 )
-from nomad_simulations.schema_packages.utils.trajectory import (
-    validate_configuration_coordinates,
-)
 
 from .common import SimulationTime
 
@@ -325,15 +322,35 @@ class Outputs(SimulationTime):
         return spin_polarized_properties
 
     def set_model_system_ref(self) -> ModelSystem | None:
-        """Preserve a supplied link, or use the only available static system.
-
-        Array positions, representative status and topology ownership do not
-        establish the source configuration of a calculation with several systems.
         """
-        if self.model_system_ref is not None:
-            return self.model_system_ref
-        if self.m_parent is not None and len(self.m_parent.model_system) == 1:
-            return self.m_parent.model_system[0]
+        Provide a suggested `ModelSystem` that corresponds to the output collection.
+
+        Returns:
+            (Optional[ModelSystem]): corresponding `ModelSystem`. `None` if there is no such section.
+        """
+        if self.m_parent is not None:
+            model_systems = self.m_parent.model_system
+            outputs = self.m_parent.outputs
+            if model_systems is None or len(model_systems) == 0:
+                return None
+
+            if outputs and len(model_systems) == len(outputs):
+                return model_systems[self.m_parent_index]
+
+            # Prefer representative system when explicit 1-1 mapping is unavailable.
+            idx = getattr(self.m_parent, 'representative_system_index', None)
+            if isinstance(idx, (int, np.integer)) and 0 <= idx < len(model_systems):
+                return model_systems[idx]
+
+            # Fallback for trajectory-like archives: use the first system carrying
+            # particle-state topology metadata.
+            for model_system in model_systems:
+                if getattr(model_system, 'particle_states', None):
+                    return model_system
+
+            # Last-resort fallback to keep downstream reference-dependent
+            # normalization paths functional in mismatched-length payloads.
+            return model_systems[-1]
         return None
 
     def set_model_method_ref(self) -> ModelMethod | None:
@@ -400,43 +417,64 @@ class Outputs(SimulationTime):
                 self.scf_steps.delta_energies_total = deltas
 
 
-class TrajectoryOutputs(Outputs):
+class WorkflowOutputs(Outputs):
     """
-    Output properties for one configuration in an ordered progression, such as a
-    geometry optimization or molecular dynamics trajectory. A trajectory may carry
-    a source step index without physical time; it does not imply molecular dynamics.
+    This section contains output properties that depend on a single system, but were
+    calculated as part of a workflow (e.g., the energies from a geometry optimization),
+    and thus may include step information.
     """
 
     step = Quantity(
         type=np.int32,
         description="""
-        The source process or iteration step for this configuration. Step values
-        may be sparse or start at a nonzero offset; they are not necessarily the
-        index of this output in the archive. The producer maps `model_system_ref`
-        from the source record; this identifier is not a required matching key on
-        the referenced system and is not globally unique across workflows/restarts.
+        The step number with respect to the workflow.
         """,
     )
+
+    # TODO add this in when we link to nomad-simulations-workflow schema
+    # ? check potential circular imports problems when the nomad-simulations-workflow schema is transferred here
+    # workflow_ref = Quantity(
+    #     type=SimulationWorkflow,
+    #     description="""
+    #     Reference to the `SelfConsistency` section that defines the numerical settings to converge the
+    #     output property.
+    #     """,
+    # )
+
+
+class TrajectoryOutputs(WorkflowOutputs):
+    """
+    This section contains output properties that depend on a single system, but were
+    calculated as part of a trajectory (e.g., temperatures from a molecular dynamics
+    simulation), and thus may include time information.
+    """
 
     time = Quantity(
         type=np.float64,
         unit='ps',
         description="""
-        The elapsed simulated physical time since the start of the trajectory,
-        when defined. Leave unset for sequences without physical time, such as
-        geometry-optimization iterations. This is not wall-clock or CPU time.
+        The elapsed simulated physical time since the start of the trajectory.
         """,
     )
 
-    def normalize(self, archive: 'EntryArchive', logger: 'BoundLogger') -> None:
-        super().normalize(archive, logger)
-        validate_configuration_coordinates(self, logger)
-
     def set_model_system_ref(self) -> ModelSystem | None:
-        """Use the producer's source-derived reference for this observation.
+        """Return the unique system at this step, or a positional 1:1 match.
 
-        A saved structure is optional and may be reused by several observations.
-        Step/time equality, array lengths and representative status do not prove
-        correspondence. Parsers map this link directly from their source records.
+        Step matching takes precedence when systems have ``time_step`` values.
+        Without system steps, position is used only for equal-length series.
         """
-        return self.model_system_ref
+        if self.m_parent is None:
+            return None
+        systems = self.m_parent.model_system
+        if not systems:
+            return None
+        if any(system.time_step is not None for system in systems):
+            matches = [
+                system
+                for system in systems
+                if self.step is not None and system.time_step == self.step
+            ]
+            return matches[0] if len(matches) == 1 else None
+        if len(systems) == len(self.m_parent.outputs):
+            return systems[self.m_parent_index]
+        return None

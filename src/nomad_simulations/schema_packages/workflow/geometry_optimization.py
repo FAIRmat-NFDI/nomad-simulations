@@ -6,10 +6,6 @@ from structlog.stdlib import BoundLogger
 
 from nomad_simulations.schema_packages.properties.energies import BaseEnergy
 from nomad_simulations.schema_packages.utils import log
-from nomad_simulations.schema_packages.utils.trajectory import (
-    configuration_label,
-    ordered_configurations,
-)
 
 from .general import (
     SerialWorkflow,
@@ -155,22 +151,25 @@ class GeometryOptimizationResults(SimulationWorkflowResults):
         type=int,
         shape=[],
         description="""
-        Source-reported number of optimization steps, when available. Otherwise
-        the number of saved output records. This is independent of the number
-        of saved structures or samples in an independently reported property.
+        Number of saved optimization steps.
         """,
     )
 
     energies = Quantity(
         type=np.float64,
         unit='joule',
-        shape=['*'],
+        shape=['n_steps'],
         description="""
-        Total-energy values in their reported sampling order. When derived here, it
-        contains the available total-energy observations in trajectory order.
-        Its sampling need not match saved structures or `n_steps`. Source step
-        and physical-time coordinates belong to the individual output records;
-        independently supplied values retain their own sampling.
+        List of energy_total values gathered from the single configuration
+        calculations that are a part of the optimization trajectory.
+        """,
+    )
+
+    steps = Quantity(
+        type=np.int32,
+        shape=['n_steps'],
+        description="""
+        The step index corresponding to each saved configuration.
         """,
     )
 
@@ -203,44 +202,36 @@ class GeometryOptimizationResults(SimulationWorkflowResults):
     )
 
     def normalize(self, archive: EntryArchive, logger: BoundLogger) -> None:
-        outputs = ordered_configurations(archive.data.outputs)
-        if self.n_steps is None and outputs:
-            self.n_steps = len(outputs)
+        if not self.n_steps:
+            self.n_steps = len(archive.data.outputs)
 
         if self.energies is None:
             energies_l = []
-            for output in outputs:
-                if (
-                    output.total_energies
-                    and output.total_energies[-1].value is not None
-                ):
-                    energies_l.append(output.total_energies[-1].value.magnitude)
+            for outputs in archive.data.outputs:
+                try:
+                    energies_l.append(outputs.total_energies[-1].value.magnitude)
+                except Exception:
+                    logger.error('Energy not found in outputs.')
+                    energies_l = []
+                    break
             if energies_l:
                 energies = np.array(energies_l)
                 self.energies = energies * BaseEnergy.value.unit
                 # For single-step or flat trajectories there may be no non-zero energy delta.
                 denergies = energies[1:] - energies[: len(energies) - 1]
-                final_has_energy = (
-                    outputs[-1].total_energies
-                    and outputs[-1].total_energies[-1].value is not None
-                )
-                if len(denergies) > 0 and final_has_energy:
+                if len(denergies) > 0:
                     nonzero_indices = denergies.nonzero()[0]
                     if len(nonzero_indices) > 0:
-                        if self.final_energy_difference is None:
-                            self.final_energy_difference = (
-                                denergies[nonzero_indices[-1]] * BaseEnergy.value.unit
-                            )
+                        self.final_energy_difference = (
+                            denergies[nonzero_indices[-1]] * BaseEnergy.value.unit
+                        )
         if self.final_force_maximum is None:
-            final_forces = (
-                outputs[-1].total_forces[-1]
-                if outputs and outputs[-1].total_forces
-                else None
+            final_forces = archive.m_xpath(
+                'data.outputs[-1].total_forces[-1]', dict=False
             )
-            if final_forces is not None and final_forces.value is not None:
+            if final_forces is not None:
                 force_abs = np.linalg.norm(final_forces.value, axis=1)
-                if len(force_abs):
-                    self.final_force_maximum = max(force_abs)
+                self.final_force_maximum = max(force_abs)
 
 
 class GeometryOptimization(SerialWorkflow):
@@ -259,17 +250,7 @@ class GeometryOptimization(SerialWorkflow):
         if not self.method:
             self.method = GeometryOptimizationMethod()
         logger = self.map_inputs.__annotations__['logger']
-        if self.method.initial_system is None and archive.data:
-            systems = ordered_configurations(
-                archive.data.model_system, step_attribute='step'
-            )
-            if systems:
-                self.method.initial_system = systems[0]
         super().map_inputs(archive, logger=logger)
-
-    def _convergence_output(self, archive: EntryArchive):
-        outputs = self._ordered_outputs(archive.data.outputs)
-        return outputs[-1] if outputs else None
 
     @log
     def map_outputs(self, archive: EntryArchive) -> None:
@@ -281,9 +262,8 @@ class GeometryOptimization(SerialWorkflow):
     @log
     def map_tasks(self, archive: EntryArchive) -> None:
         """
-        Generate tasks from outputs, ordered by unique source steps when known,
-        otherwise by physical time/source order. Links reference output sections
-        directly, independently of configuration storage frequency.
+        Generate tasks from archive data outputs. Tasks are ordered and linked based
+        on the execution time of the calculation corresponding to the output.
         Falls back to model_system if outputs are not populated.
         """
         # Do not overwrite assigned tasks
@@ -301,13 +281,20 @@ class GeometryOptimization(SerialWorkflow):
     def _map_tasks_from_outputs(
         self, archive: EntryArchive, logger: BoundLogger
     ) -> None:
-        """Create output-linked tasks in optimization order."""
-        outputs = self._ordered_outputs(archive.data.outputs)
+        """Create tasks from archive outputs with timing-based linking."""
+        outputs = self._sort_outputs_by_wall_start(archive.data.outputs)
         tasks = []
+        parent_n = 0
+        root_n = 0
 
         for n, output in enumerate(outputs):
             task = self._create_task_for_output(n, output, archive, logger)
             tasks.append(task)
+
+            # Link tasks based on timing
+            parent_n, root_n = self._link_task_by_timing(
+                task, output, outputs, tasks, n, parent_n, root_n
+            )
 
         self.tasks.extend(tasks)
 
@@ -315,7 +302,7 @@ class GeometryOptimization(SerialWorkflow):
         self, n: int, output, archive: EntryArchive, logger: BoundLogger
     ) -> Task:
         """Create appropriate task type (SinglePoint or generic Task) for an output."""
-        task_name = configuration_label(output, n)
+        task_name = f'{self._task_label} {n}'
         output_link = Link(name='Outputs', section=output)
 
         # Create SinglePoint task with convergence analysis if SCF steps present
@@ -352,12 +339,9 @@ class GeometryOptimization(SerialWorkflow):
             'Task convergence analysis will not be available.'
         )
 
-        systems = ordered_configurations(
-            archive.data.model_system, step_attribute='step'
-        )
-        for n, model_system in enumerate(systems):
+        for n, model_system in enumerate(archive.data.model_system):
             task = Task(
-                name=configuration_label(model_system, n, step_attribute='step'),
+                name=f'{self._task_label} {n}',
                 outputs=[Link(name='Model System', section=model_system)],
             )
             self.tasks.append(task)

@@ -128,19 +128,18 @@ def partition_children_for_diagrams(
     def dfs(node, group):
         visited.add(node)
         group.add(node)
-        for neighbor in sorted(child_adj[node]):
+        for neighbor in child_adj[node]:
             if neighbor not in visited:
                 dfs(neighbor, group)
 
-    for child in sorted(all_children):
+    for child in all_children:
         if child not in visited:
             group = set()
             dfs(child, group)
             child_groups.append(group)
 
-    # Break equal-size ties by name so process hash randomization cannot
-    # reshuffle classes between generated diagram panels.
-    child_groups.sort(key=lambda g: (-len(g), tuple(sorted(g))))
+    # Sort groups by size (larger first)
+    child_groups.sort(key=lambda g: -len(g))
 
     # Pack groups into diagrams, trying to balance size
     diagrams = []

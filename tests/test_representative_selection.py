@@ -1,9 +1,11 @@
 """Representative selection, promotion and identity diagnostics."""
 
+import numpy as np
 import pytest
 from ase.build import bulk
 from nomad.datamodel import EntryArchive, EntryMetadata
 from nomad.normalizing.metainfo import MetainfoNormalizer
+from nomad.units import ureg
 from nomad.utils import get_logger
 
 from nomad_simulations.schema_packages.atoms_state import AtomsState
@@ -113,3 +115,50 @@ def test_explicit_nonfinal_index_reports_promotion_once(logger):
     assert simulation._validate_and_set_representative_system(logger=logger) is True
     assert simulation.representative_system_index == 0
     assert simulation._validate_and_set_representative_system(logger=logger) is False
+
+
+def atomic_system(representative=False):
+    return ModelSystem(
+        is_representative=representative,
+        positions=[[0, 0, 0]] * ureg.angstrom,
+        lattice_vectors=np.eye(3) * 10 * ureg.angstrom,
+        periodic_boundary_conditions=[False, False, False],
+        particle_states=[AtomsState(chemical_symbol='He')],
+    )
+
+
+def test_default_representative_is_analyzed_in_first_normalization_pass(logger):
+    archive = EntryArchive(
+        metadata=EntryMetadata(), data=Simulation(model_system=[atomic_system()])
+    )
+    MetainfoNormalizer().normalize(archive, logger)
+    assert archive.data.representative_system_index == 0
+    assert archive.data.model_system[0].chemical_formula.hill == 'He'
+
+
+def test_schema_honors_nonfinal_representative_and_reports_missing_hierarchy(
+    logger, caplog
+):
+    selected, other = atomic_system(True), atomic_system()
+    other.sub_systems = [ModelSystem(name='group', particle_indices=[0])]
+    archive = EntryArchive(
+        metadata=EntryMetadata(), data=Simulation(model_system=[selected, other])
+    )
+    MetainfoNormalizer().normalize(archive, logger)
+    assert archive.data.representative_system_index == 0
+    assert selected.is_representative and not other.is_representative
+    assert not selected.sub_systems
+    assert 'missing a hierarchy' in caplog.text
+
+
+def test_missing_identity_is_diagnosed_without_schema_relocation(logger, caplog):
+    source, representative = (
+        atomic_system(),
+        ModelSystem(is_representative=True, positions=[[1, 0, 0]] * ureg.angstrom),
+    )
+    archive = EntryArchive(
+        metadata=EntryMetadata(), data=Simulation(model_system=[source, representative])
+    )
+    MetainfoNormalizer().normalize(archive, logger)
+    assert source.particle_states and not representative.particle_states
+    assert 'missing particle identity' in caplog.text

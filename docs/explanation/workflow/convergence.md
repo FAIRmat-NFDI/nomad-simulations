@@ -42,16 +42,16 @@ Convergence information can be accessed through several common patterns dependin
 
 **Nested Workflow Traversal**: For workflows with subtasks (like GeometryOptimization), each task in `archive.workflow2.tasks` can have its own `results.convergence` section. Looking across all subtasks involves paths such as `workflow2.tasks[*].results.convergence[*].is_reached`, which return nested boolean values organized by subtask and target.
 
-**Direct Data Access**: Convergence targets are tied to specific archive paths. A task-relative path reads the physical output linked to that task. At the geometry-optimization workflow level, relative paths use the final observation in trajectory order, which need not be the last stored output. Absolute paths still start at the archive root.
+**Direct Data Access**: Convergence targets are tied to specific archive paths. For example, energy convergence can read from `archive.data.outputs[-1].scf_steps.delta_energies_total`. Understanding these paths helps when interpreting where a reported convergence result comes from.
 
 ## Nested Workflows with SCF Subtasks
 
 Many workflows involve nested structures where each subtask contains SCF calculations with their own convergence criteria. This pattern applies to:
 
-- **GeometryOptimization**: Electronic-structure optimization steps may contain SCF calculations
+- **GeometryOptimization**: Each optimization step is an SCF calculation
 - **MolecularDynamics**: Each MD frame can involve SCF (in ab initio MD)
-- **Phonon**: Electronic-structure force calculations for displacements may require SCF
-- **ElasticConstants**: Electronic-structure calculations of strained systems may require SCF
+- **Phonon**: Each atomic displacement requires SCF
+- **ElasticConstants**: Each strained structure needs SCF
 
 In the current schema, this pattern is only represented for GeometryOptimization.
 
@@ -99,7 +99,7 @@ Targets use metainfo annotations to specify where to find data in the archive:
 
 ### Path Notation
 
-- `@.property_name`: Relative to the selected physical output. Task checks use the task-linked output; geometry-optimization workflow checks use the final observation in trajectory order.
+- `@.property_name`: Relative to current output (`archive.data.outputs[-1]`)
 - `workflow2.property_name`: Absolute from archive root
 - `archive.property_name`: Explicit archive root path
 

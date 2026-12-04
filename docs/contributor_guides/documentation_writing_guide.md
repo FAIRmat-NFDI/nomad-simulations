@@ -16,11 +16,6 @@ Guide hierarchy:
 - `Contribution Guides` (within Schema Development): overarching process, writing, and automation instructions.
 - `.dev_notes/` (internal): history, design rationale, implementation limits, migration traps, and agent-facing technical context.
 - Do not duplicate generated reference content in explanation pages.
-- Keep `scripts/verticals.py` focused on page grouping, purpose and brief scope
-  clarification. Behavioral explanations, rationale and usage examples belong
-  in explanation pages; their links populate the generated `Related Pages`.
-  Quantity meanings, units and constraints stay in schema definitions and are
-  rendered automatically in the reference tables.
 - Add canonical links to relevant `schema/*.md` pages for backlink discovery
   (see [Automation Guide](documentation_automation_guide.md#auto-discovered-backlinks-to-explanation-pages)).
 

@@ -2,6 +2,48 @@
 
 **Purpose:** Base output structure and common property definitions
 
+## Notes
+
+One `Outputs` section holds the calculated properties of a single system
+configuration, identified through `model_system_ref`; on its own it describes a
+single-point calculation. `WorkflowOutputs` extends `Outputs` with a `step`
+index, for when that configuration is one point in an ordered sequence: a
+geometry optimization is then a series of `WorkflowOutputs`, each carrying the
+full `Outputs` content for its configuration and ordered by `step`.
+
+These sections live under `archive.data.outputs`. This is distinct from the
+workflow graph `archive.workflow2`, which only references them through `Link`s
+(`workflow2.outputs`) and summarizes them in `workflow2.results`; it does not
+hold the properties itself.
+
+Within one `Outputs` section, the converged result and the SCF iteration history
+that produced it sit in separate subsections:
+
+- `Outputs.total_energies` (`repeats=True`) holds one or more `TotalEnergy`
+  sections, each the converged total energy of the configuration. Energy
+  components belong inside a `TotalEnergy` through its `contributions`
+  subsections; these need not be exhaustive, so the total is not necessarily
+  their sum. The schema currently defines neither an ordering nor a sequence
+  meaning for the repeated entries.
+- `Outputs.scf_steps` (`repeats=False`) holds a single `SCFSteps` with the
+  self-consistent iteration history for that same configuration.
+  `SCFSteps.energies_total` is the ordered sequence of total energies across SCF
+  iterations, converging to the configuration's total energy in `TotalEnergy`;
+  `SCFSteps.delta_energies_total` holds the differences between consecutive
+  values of that sequence.
+
+Conceptual geometry-optimization layout:
+
+```text
+WorkflowOutputs(step=0)                        # one configuration
+    total_energies -> TotalEnergy              # converged total energy
+    scf_steps      -> SCFSteps.energies_total  # SCF iteration history for it
+
+WorkflowOutputs(step=1)
+    total_energies -> TotalEnergy
+    scf_steps      -> SCFSteps.energies_total
+```
+
 
 ## Relationship map
 
@@ -38,10 +80,8 @@ classDiagram
     class Temperature
     class TotalEnergy
     class TotalForce
-    class TrajectoryOutputs
     class Volume
     class XASSpectrum
-    Outputs <|-- TrajectoryOutputs
     Outputs *-- AbsorptionSpectrum : absorption_spectra
     Outputs *-- ChemicalPotential : chemical_potentials
     Outputs *-- CrystalFieldSplitting : crystal_field_splittings
@@ -74,7 +114,6 @@ classDiagram
 
 <p class="uml-legend__title">Legend</p>
 <div class="uml-legend" role="list" aria-label="Diagram relationship legend">
-<div class="uml-legend__item" role="listitem"><svg class="uml-legend__swatch" viewBox="0 0 64 16" aria-hidden="true"><line class="uml-legend__line" x1="54" y1="8" x2="22" y2="8"/><path class="uml-legend__head uml-legend__head--open" d="M10 8 L22 2 L22 14 Z"/></svg><span>inheritance (is-a)</span></div>
 <div class="uml-legend__item" role="listitem"><svg class="uml-legend__swatch" viewBox="0 0 64 16" aria-hidden="true"><path class="uml-legend__head uml-legend__head--filled" d="M10 8 L16 2 L22 8 L16 14 Z"/><line class="uml-legend__line" x1="22" y1="8" x2="52" y2="8"/></svg><span>composition (has-a)</span></div>
 </div>
 
@@ -93,17 +132,6 @@ classDiagram
 |---|---|---|
 | `model_system_ref` | Reference | Reference to the `ModelSystem` section in which the output physical properties were calculated. |
 | `model_method_ref` | Reference | Reference to the `ModelMethod` section containing the details of the mathematical model with which the output physical properties were calculated. |
-
-### `TrajectoryOutputs`
-
-| Section | Description | MetaInfo |
-|---|---|---|
-| `TrajectoryOutputs` | Output properties for one configuration in an ordered progression, such as a geometry optimization or molecular dynamics trajectory. | [Open in MetaInfo browser](https://nomad-lab.eu/prod/v1/develop/gui/analyze/metainfo/nomad_simulations/section_definitions@nomad_simulations.schema_packages.outputs.TrajectoryOutputs){:target="_blank"} |
-
-| Quantity | Type | Description |
-|---|---|---|
-| `step` | m_int32(int32) | <details><summary>The source process or iteration step for this configuration.</summary>The source process or iteration step for this configuration. Step values<br>may be sparse or start at a nonzero offset; they are not necessarily the<br>index of this output in the archive. The producer maps `model_system_ref`<br>from the source record; this identifier is not a required matching key on<br>the referenced system and is not globally unique across workflows/restarts.</details> |
-| `time` | m_float64(float64) | The elapsed simulated physical time since the start of the trajectory, when defined. Leave unset for sequences without physical time, such as geometry-optimization iterations. This is not wall-clock or CPU time. |
 
 ### `SCFSteps`
 
@@ -146,6 +174,3 @@ classDiagram
 | `is_converged` | m_bool(bool) | Flag indicating whether the calculation that yields this physical property is converged or not after a SCF or optimization process. This information is obtained from the workflow section. |
 
 
-## Related Pages
-
-- [Outputs](../explanation/outputs/overview.md)

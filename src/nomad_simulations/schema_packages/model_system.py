@@ -45,9 +45,6 @@ from nomad.units import ureg
 
 from nomad_simulations.schema_packages.data_types import strictly_positive_int
 from nomad_simulations.schema_packages.utils import log
-from nomad_simulations.schema_packages.utils.trajectory import (
-    validate_configuration_coordinates,
-)
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -1273,7 +1270,7 @@ class ModelSystem(System, Representation):
 
     If the ModelSystem `is_representative`, proceeds with normalization. The time evolution of the
     ModelSystem is stored in a `list` format under `Simulation`, and for each element of that list,
-    optional source `step` and physical `time` can be defined.
+    `time_step` can be defined.
 
     It is composed of the sub-sections:
         - `Representation` containing alternative representations of the system
@@ -1382,28 +1379,13 @@ class ModelSystem(System, Representation):
         """,
     )
 
-    step = Quantity(
+    # ? Check later when implementing `Outputs` if this quantity needs to be extended
+    time_step = Quantity(
         type=np.int32,
         description="""
-        Optional source calculation-step number for this saved configuration,
-        e.g. MD integration step 20 or geometry-optimization iteration 3. This
-        dimensionless provenance is useful even for structure-only sequences.
-        It is not the archive position, a physical time or an MD integration
-        interval. Values may be sparse or repeat after a restart. Leave unset
-        when unknown. Output associations are established independently through
-        `Outputs.model_system_ref`; matching coordinates are not required.
-        """,
-    )
-
-    time = Quantity(
-        type=np.float64,
-        unit='ps',
-        description="""
-        Optional elapsed physical simulation time for this saved configuration,
-        when reported. This configuration provenance is independent of output
-        references and is not inferred from referencing observations. It is not
-        an execution timestamp and does not imply a source step number. Leave
-        unset for sequences without physical time, such as optimization iterations.
+        Specific time snapshot of the ModelSystem. The time evolution is then encoded
+        in a list of ModelSystems under Computation where for each element this quantity defines
+        the time step.
         """,
     )
 
@@ -1679,6 +1661,24 @@ class ModelSystem(System, Representation):
 
         self._cache['is_atomic'] = is_atomic
         return is_atomic
+
+    def get_symbols_without_ghost_atoms(self) -> list[str]:
+        """Filter out ghost atoms to make chemical formula.
+        TODO: do same for subsystems.
+        """
+        if self._cache.get('symbols_without_ghost_atoms') is not None:
+            return self._cache['symbols_without_ghost_atoms']
+
+        symbols = self.get_symbols()
+        if symbols and self.is_root_system():
+            symbols = [
+                s
+                for s, ps in zip(symbols, self.particle_states, strict=True)
+                if not (isinstance(ps, AtomsState) and s == 'X')
+            ]
+
+        self._cache['symbols_without_ghost_atoms'] = symbols
+        return symbols
 
     def get_symbols(self) -> list[str]:
         """
@@ -1965,7 +1965,6 @@ class ModelSystem(System, Representation):
         ):
             simulation._validate_and_set_representative_system(logger=logger)
         self._cache.clear()
-        validate_configuration_coordinates(self, logger)
         super().normalize(archive, logger)
 
         # Check and normalize periodic boundary conditions based on lattice vectors
@@ -2030,7 +2029,7 @@ class ModelSystem(System, Representation):
             self.symmetry.normalize(archive, logger)
 
         # Create and normalize ChemicalFormula section
-        if atom_labels := self.get_symbols():
+        if atom_labels := self.get_symbols_without_ghost_atoms():
             sec_chemical_formula = self.m_create(ChemicalFormula)
             sec_chemical_formula.resolve_chemical_formulas(
                 Formula(formula=''.join(atom_labels))

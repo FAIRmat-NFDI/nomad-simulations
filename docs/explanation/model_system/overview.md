@@ -210,15 +210,6 @@ counts produce an error. A hierarchy present only on another frame is also
 reported. The schema preserves the producer's selection and data placement;
 a hierarchy is not required for every simple atomic or crystalline system.
 
-Saved structures may carry optional source `step` and physical `time`, including
-when no calculated properties exist. Outputs carry their own observation
-coordinates and identify structures through `model_system_ref`. Coordinates are
-not archive indices, execution timings, matching keys or required mirrored
-values. Several observations may reference the same structure. Structure-only
-tasks use these coordinates for ordering, falling back to storage order when
-coordinates are incomplete or ambiguous. Non-finite times are diagnosed and
-excluded from time ordering; missing coordinates and restarted steps are valid.
-
 See [Normalization](../../schema_development/normalize.md) for more details on the normalization system across NOMAD simulations schema.
 
 ## Quick Start Examples
