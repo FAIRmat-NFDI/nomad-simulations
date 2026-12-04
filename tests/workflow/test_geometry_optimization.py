@@ -3,8 +3,13 @@ from nomad.datamodel.metainfo.workflow import Link, Task
 from nomad.units import ureg
 
 from nomad_simulations.schema_packages.model_system import ModelSystem
-from nomad_simulations.schema_packages.outputs import Outputs, SCFSteps
+from nomad_simulations.schema_packages.outputs import (
+    Outputs,
+    SCFSteps,
+    TrajectoryOutputs,
+)
 from nomad_simulations.schema_packages.properties.energies import TotalEnergy
+from nomad_simulations.schema_packages.properties.forces import TotalForce
 from nomad_simulations.schema_packages.workflow.general import EnergyConvergenceTarget
 from nomad_simulations.schema_packages.workflow.geometry_optimization import (
     GeometryOptimization,
@@ -18,6 +23,60 @@ from nomad_simulations.schema_packages.workflow.single_point import (
 
 
 class TestGeometryOptimization:
+    @pytest.mark.parametrize(
+        'steps, expected_indices, expected_steps',
+        [
+            ([10, 0, 5], [1, 2, 0], [0, 5, 10]),
+            ([0, 5, 0], [0, 1, 2], [0, 5, 0]),
+            ([0, None, 10], [0, 1, 2], None),
+        ],
+    )
+    def test_source_steps_align_tasks_results_and_sparse_system_references(
+        self, archive, logger, steps, expected_indices, expected_steps
+    ):
+        archive.data.model_system = [
+            ModelSystem(step=0),
+            ModelSystem(step=10),
+        ]
+        archive.data.outputs = [
+            TrajectoryOutputs(
+                step=step,
+                total_energies=[TotalEnergy(value=index + 1)],
+                total_forces=[TotalForce(value=[[index + 1, 0, 0]])],
+            )
+            for index, step in enumerate(steps)
+        ]
+        source_outputs = list(archive.data.outputs)
+        for output in source_outputs:
+            matches = [
+                system
+                for system in archive.data.model_system
+                if system.step == output.step
+            ]
+            if len(matches) == 1:
+                output.model_system_ref = matches[0]
+            output.normalize(archive, logger)
+        archive.workflow2 = GeometryOptimization()
+        archive.workflow2.normalize(archive, logger)
+
+        ordered = [source_outputs[index] for index in expected_indices]
+        results = archive.workflow2.results
+        assert 'steps' not in results.m_def.all_quantities
+        assert list(results.energies.magnitude) == [
+            output.total_energies[0].value.magnitude for output in ordered
+        ]
+        assert (
+            results.final_force_maximum.to('newton').magnitude
+            == (ordered[-1].total_forces[0].value.to('newton').magnitude[0, 0])
+        )
+        for task, output in zip(archive.workflow2.tasks, ordered):
+            assert task.outputs[0].section is output
+            assert output.time is None
+            if output.step in [None, 5]:
+                assert output.model_system_ref is None
+            else:
+                assert output.model_system_ref.step == output.step
+
     @pytest.mark.parametrize(
         'threshold, threshold_type, delta_energies, converged',
         [
@@ -88,7 +147,7 @@ class TestGeometryOptimization:
         'energies, ref_energy, ref_energy_diff',
         [
             ([1, 2, 3], 2, 1),
-            ([None, 2, 3], None, None),
+            ([None, 2, 3], 3, 1),
             ([1, 2, 2], 2, 1),
             ([1, 1, 1], 1, None),
             ([1, 2e18 * ureg('hartree'), 3], 8.71948944441434, -5.719489444414339),
@@ -141,15 +200,20 @@ class TestGeometryOptimization:
         assert len(workflow.tasks) == 3
         assert all(isinstance(t, SinglePoint) for t in workflow.tasks)
 
-    def test_normalize_outputs_without_timing(self, logger, archive):
+    @pytest.mark.parametrize('output_class', [Outputs, TrajectoryOutputs])
+    def test_normalize_outputs_without_timing(self, logger, archive, output_class):
         """Test full normalization when outputs carry no wall-time information.
 
         Timing-based linking is skipped, but the serial fallback still
         connects each task to its predecessor.
         """
         archive.data.outputs = [
-            Outputs(total_energies=[TotalEnergy(value=e)], scf_steps=SCFSteps())
-            for e in [1, 2, 3]
+            output_class(
+                total_energies=[TotalEnergy(value=e)],
+                scf_steps=SCFSteps(),
+                **({'step': step} if output_class is TrajectoryOutputs else {}),
+            )
+            for step, e in zip([0, 5, 10], [1, 2, 3])
         ]
         workflow = GeometryOptimization()
         workflow.normalize(archive, logger)
@@ -160,6 +224,12 @@ class TestGeometryOptimization:
             assert task.inputs[0].name == 'Linked task'
             assert task.inputs[0].section == previous_task
         assert workflow.results.final_energy_difference.magnitude == 1
+        assert isinstance(workflow.results, GeometryOptimizationResults)
+        if output_class is TrajectoryOutputs:
+            assert [output.step for output in archive.data.outputs] == [0, 5, 10]
+            assert all(output.time is None for output in archive.data.outputs)
+        for task, output in zip(workflow.tasks, archive.data.outputs):
+            assert task.outputs[0].section is output
 
     def test_map_tasks_with_missing_timestamps(self, logger, archive):
         archive.data.outputs = [
@@ -187,7 +257,7 @@ class TestGeometryOptimization:
 
         # Verify tasks were created from model_system
         assert len(workflow.tasks) == 3, 'Should create 3 tasks from 3 model systems'
-        assert all(t.name.startswith('Step') for t in workflow.tasks), (
+        assert all(t.name.startswith('Task') for t in workflow.tasks), (
             'Task names should follow pattern'
         )
         assert all(len(t.outputs) == 1 for t in workflow.tasks), (
@@ -206,7 +276,7 @@ class TestGeometryOptimization:
 
         assert isinstance(task, Task)
         assert not isinstance(task, SinglePoint)
-        assert task.name == 'Step 0'
+        assert task.name == 'Task 0'
         assert len(task.outputs) == 1
         assert task.outputs[0].name == 'Outputs'
 
@@ -224,7 +294,7 @@ class TestGeometryOptimization:
         assert task.outputs[0].name == 'Outputs'
         assert isinstance(task.results, SinglePointResults)
         assert len(task.tasks) == 1
-        assert task.tasks[0].name == 'Step 0'
+        assert task.tasks[0].name == 'Task 0'
         assert task.tasks[0].outputs[0].section == output
 
     def test_link_task_by_timing_no_timing_info(self, logger, archive):
@@ -337,7 +407,7 @@ class TestGeometryOptimization:
         workflow._map_tasks_from_model_system(archive, logger)
 
         assert len(workflow.tasks) == 2
-        assert all(t.name.startswith('Step') for t in workflow.tasks)
+        assert all(t.name.startswith('Task') for t in workflow.tasks)
         assert all(t.outputs[0].name == 'Model System' for t in workflow.tasks)
 
     def test_map_tasks_from_outputs(self, logger, archive):
@@ -354,11 +424,11 @@ class TestGeometryOptimization:
         archive.data.outputs = [output0, output1]
         workflow = GeometryOptimization()
 
-        workflow._map_tasks_from_outputs(archive, logger)
+        workflow.normalize(archive, logger)
 
         assert len(workflow.tasks) == 2
-        assert workflow.tasks[0].name == 'Step 0'
-        assert workflow.tasks[1].name == 'Step 1'
+        assert workflow.tasks[0].name == 'Task 0'
+        assert workflow.tasks[1].name == 'Task 1'
         # Task 1 should be linked to Task 0
         assert len(workflow.tasks[1].inputs) == 1
         assert workflow.tasks[1].inputs[0].section == workflow.tasks[0]
