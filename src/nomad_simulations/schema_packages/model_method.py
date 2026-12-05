@@ -19,7 +19,7 @@ if TYPE_CHECKING:
     from nomad.datamodel.datamodel import EntryArchive
     from structlog.stdlib import BoundLogger
 
-from nomad_simulations.schema_packages.atoms_state import (
+from nomad_simulations.schema_packages.particle_state import (
     AtomState,
     BaseSpinOrbitalState,
     CoreHole,
@@ -634,7 +634,7 @@ class RelativityModel(BaseModelMethod):
         description="""
         Specific approximation or decoupling scheme.
           • DKH  : Douglas-Kroll-Hess (all orders)
-          • ZORA : Zeroth-order regular approximation      
+          • ZORA : Zeroth-order regular approximation
           • FORA  : First-order regular approximation
           • IORA  : Improved regular approximation
           • X2C  : Exact two-component
@@ -2544,8 +2544,8 @@ class ActiveSpace(ArchiveSection):
         type=MEnum('CAS', 'RAS'),
         description="""
         Partitioning scheme used for the active space:
-          - CAS: complete active space 
-          - RAS: restricted active space 
+          - CAS: complete active space
+          - RAS: restricted active space
         """,
     )
 

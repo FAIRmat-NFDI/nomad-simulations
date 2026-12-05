@@ -55,7 +55,7 @@ if TYPE_CHECKING:
     from nomad.metainfo import Section
     from structlog.stdlib import BoundLogger
 
-from nomad_simulations.schema_packages.atoms_state import (
+from nomad_simulations.schema_packages.particle_state import (
     AtomState,
     ElectronicState,
     ParticleState,

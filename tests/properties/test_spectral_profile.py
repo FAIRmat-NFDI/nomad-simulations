@@ -2,7 +2,7 @@ import numpy as np
 import pytest
 from nomad.units import ureg
 
-from nomad_simulations.schema_packages.atoms_state import AtomState
+from nomad_simulations.schema_packages.particle_state import AtomState
 from nomad_simulations.schema_packages.general import Simulation
 from nomad_simulations.schema_packages.outputs import Outputs
 from nomad_simulations.schema_packages.properties import (

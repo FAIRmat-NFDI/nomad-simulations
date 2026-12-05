@@ -15,7 +15,7 @@ from nomad.datamodel.data import ArchiveSection
 from nomad.metainfo import JSON, MEnum, Quantity, SubSection
 from nomad.units import ureg
 
-from nomad_simulations.schema_packages.atoms_state import AtomState
+from nomad_simulations.schema_packages.particle_state import AtomState
 from nomad_simulations.schema_packages.general import (
     check_normalized,
     set_not_normalized,

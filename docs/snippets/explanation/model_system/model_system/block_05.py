@@ -1,5 +1,5 @@
 from nomad_simulations.schema_packages.model_system import ModelSystem
-from nomad_simulations.schema_packages.atoms_state import AtomState
+from nomad_simulations.schema_packages.particle_state import AtomState
 import numpy as np
 from nomad.units import ureg
 

@@ -3,7 +3,7 @@ import pytest
 from nomad.datamodel import EntryArchive
 from nomad.units import ureg
 
-from nomad_simulations.schema_packages.atoms_state import (
+from nomad_simulations.schema_packages.particle_state import (
     AtomState,
     CGBeadState,
     CoreHole,
@@ -21,7 +21,7 @@ def _degeneracy_from_orbital(orbital: SphericalSymmetryState) -> int | None:
 
 class TestSphericalSymmetryState:
     """
-    Test the `SphericalSymmetryState` class defined in atoms_state.py.
+    Test the `SphericalSymmetryState` class defined in particle_state.py.
     """
 
     @staticmethod
@@ -231,7 +231,7 @@ class TestSphericalSymmetryState:
 
 class TestCoreHole:
     """
-    Test the `CoreHole` class defined in atoms_state.py.
+    Test the `CoreHole` class defined in particle_state.py.
     """
 
     @pytest.mark.parametrize(
@@ -347,7 +347,7 @@ class TestCoreHole:
 
 class TestAtomState:
     """
-    Tests the `AtomState` class defined in atoms_state.py.
+    Tests the `AtomState` class defined in particle_state.py.
     """
 
     @pytest.mark.parametrize(

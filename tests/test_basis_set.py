@@ -9,7 +9,7 @@ from nomad.datamodel.datamodel import EntryArchive
 from nomad.units import ureg
 from structlog import get_logger
 
-from nomad_simulations.schema_packages.atoms_state import AtomState
+from nomad_simulations.schema_packages.particle_state import AtomState
 from nomad_simulations.schema_packages.basis_set import (
     APWBaseOrbital,
     APWLocalOrbital,

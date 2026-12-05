@@ -12,7 +12,7 @@ from nomad.metainfo import (
 from nomad.units import ureg
 from scipy.interpolate import UnivariateSpline
 
-from nomad_simulations.schema_packages.atoms_state import ParticleState
+from nomad_simulations.schema_packages.particle_state import ParticleState
 from nomad_simulations.schema_packages.data_types import positive_float
 from nomad_simulations.schema_packages.model_method import HamiltonianTerm, ModelMethod
 from nomad_simulations.schema_packages.numerical_settings import NumericalSettings

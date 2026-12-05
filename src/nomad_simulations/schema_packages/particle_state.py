@@ -19,9 +19,6 @@ from nomad_simulations.schema_packages.data_types import (
 )
 from nomad_simulations.schema_packages.utils import log
 
-# @JFRudzinski: TODO rename this file particles_state.py or place ParticleState in model_system.py
-# @JFRudzinski: TODO and make separate module files for AtomState, CGBeadState, etc.
-
 
 class BaseSpinOrbitalState(Entity):
     n_quantum_number = Quantity(

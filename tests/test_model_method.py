@@ -3,7 +3,7 @@ import pytest
 from nomad.datamodel import EntryArchive
 from nomad.units import ureg
 
-from nomad_simulations.schema_packages.atoms_state import (
+from nomad_simulations.schema_packages.particle_state import (
     AtomState,
     ElectronicState,
     SphericalSymmetryState,
@@ -1574,13 +1574,13 @@ class TestHubbardInteractions:
         `ModelMethod.contributions` and that `orbitals_ref` holds references to
         `ElectronicState` sections defined under an `AtomState`.
         """
-        atoms_state = AtomState(chemical_symbol='Ni')
+        atom_state = AtomState(chemical_symbol='Ni')
         orbital = ElectronicState(
             spin_orbit_state=SphericalSymmetryState(
                 n_quantum_number=3, l_quantum_number=2
             )
         )
-        atoms_state.electronic_state = orbital
+        atom_state.electronic_state = orbital
 
         hubbard_interactions = HubbardInteractions(
             n_orbitals=1,

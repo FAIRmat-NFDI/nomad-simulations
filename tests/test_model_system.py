@@ -6,7 +6,7 @@ import pytest
 from nomad.datamodel import EntryArchive
 from nomad.units import ureg
 
-from nomad_simulations.schema_packages.atoms_state import (
+from nomad_simulations.schema_packages.particle_state import (
     AtomState,
     CGBeadState,
 )
