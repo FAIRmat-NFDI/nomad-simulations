@@ -9,8 +9,8 @@ if TYPE_CHECKING:
     from nomad.datamodel.datamodel import EntryArchive
     from structlog.stdlib import BoundLogger
 
-from nomad_simulations.schema_packages.atoms_state import AtomsState, ElectronicState
 from nomad_simulations.schema_packages.data_types import positive_float
+from nomad_simulations.schema_packages.particle_state import AtomState, ElectronicState
 from nomad_simulations.schema_packages.physical_property import PhysicalProperty
 from nomad_simulations.schema_packages.properties.band_gap import ElectronicBandGap
 from nomad_simulations.schema_packages.utils import get_sibling_section, log
@@ -71,7 +71,7 @@ class DOSProfile(SpectralProfile):
             - `'atom X'`: ElectronicState with no `spin_orbit_state` (represents full atom)
             - `'orbital Y X'`: ElectronicState with `spin_orbit_state` set (represents specific orbital)
 
-        where 'X' is the chemical symbol from the parent `AtomsState` and 'Y' is the orbital label.
+        where 'X' is the chemical symbol from the parent `AtomState` and 'Y' is the orbital label.
 
         Args:
             logger (BoundLogger): The logger to log messages.
@@ -113,14 +113,14 @@ class DOSProfile(SpectralProfile):
                 # ElectronicState.name already includes atom label (e.g., "s Ga")
                 return f'orbital {self.entity_ref.name}'
 
-        # Legacy support for direct AtomsState reference (deprecated pattern)
-        elif isinstance(self.entity_ref, AtomsState):
+        # Legacy support for direct AtomState reference (deprecated pattern)
+        elif isinstance(self.entity_ref, AtomState):
             logger.warning(
-                'DOSProfile.entity_ref pointing to AtomsState is deprecated. Use ElectronicState with spin_orbit_state=None instead.'
+                'DOSProfile.entity_ref pointing to AtomState is deprecated. Use ElectronicState with spin_orbit_state=None instead.'
             )
             return f'atom {self.entity_ref.get_label()}'
 
-        logger.warning('entity_ref is not an ElectronicState or AtomsState.')
+        logger.warning('entity_ref is not an ElectronicState or AtomState.')
         return None
 
     def normalize(self, archive: 'EntryArchive', logger: 'BoundLogger') -> None:
@@ -165,7 +165,7 @@ class ElectronicDensityOfStates(DOSProfile):
         description="""
         Normalization factor for electronic DOS to get a cell-independent intensive DOS. The cell-independent
         intensive DOS is as the integral from the lowest (most negative) energy to the Fermi level for a neutrally
-        charged system (i.e., the sum of `AtomsState.charge` is zero).
+        charged system (i.e., the sum of `AtomState.charge` is zero).
         """,
     )
 
@@ -194,7 +194,7 @@ class ElectronicDensityOfStates(DOSProfile):
         Note: the cover given by summing up contributions is not perfect, and will depend on the projection functions used.
 
         In `projected_dos`, `name` and `entity_ref` must be set in order for normalization to work:
-            - The `entity_ref` is the `ElectronicState` or `AtomsState` sections.
+            - The `entity_ref` is the `ElectronicState` or `AtomState` sections.
             - The `name` of the projected DOS should be `'atom X'` or `'orbital Y X'`, with 'X' being the chemical symbol and 'Y' the orbital label.
             These can be extracted from `entity_ref`.
         """,
@@ -425,12 +425,12 @@ class ElectronicDensityOfStates(DOSProfile):
         atom_projected = self.extract_projected_dos('atom', logger)
 
         if not atom_projected:
-            # group orbitals by their AtomsState
-            atom_orbital_map: dict[AtomsState, list[DOSProfile]] = {}
+            # group orbitals by their AtomState
+            atom_orbital_map: dict[AtomState, list[DOSProfile]] = {}
             for orb in orbital_projected:
-                # Navigate to parent entity and check if it's an AtomsState
+                # Navigate to parent entity and check if it's an AtomState
                 parent_entity = orb.entity_ref.get_parent_entity()
-                if isinstance(parent_entity, AtomsState):
+                if isinstance(parent_entity, AtomState):
                     atom_orbital_map.setdefault(parent_entity, []).append(orb)
 
             for atom_state, orbs in atom_orbital_map.items():

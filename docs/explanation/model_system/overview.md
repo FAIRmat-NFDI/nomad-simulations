@@ -50,13 +50,13 @@ See [Representation Architecture](representation.md) for detailed documentation 
 
 ### Particle States
 
-The `particle_states` subsection contains `ParticleState` instances (typically `AtomsState` for atomic systems) that describe each particle or group of particles in the system:
+The `particle_states` subsection contains `ParticleState` instances (typically `AtomState` for atomic systems) that describe each particle or group of particles in the system:
 
 ```python
 --8<-- "snippets/explanation/model_system/model_system/block_01.py"
 ```
 
-Each `AtomsState` can include electronic structure information through the `electronic_state` field. See [Electronic States](electronic_states.md) for details on describing electronic configurations.
+Each `AtomState` can include electronic structure information through the `electronic_state` field. See [Electronic States](electronic_states.md) for details on describing electronic configurations.
 
 ### Alternative Representations
 

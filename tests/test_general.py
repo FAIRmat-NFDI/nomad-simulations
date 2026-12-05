@@ -2,12 +2,12 @@ import numpy as np
 import pytest
 from nomad.datamodel import EntryArchive
 
-from nomad_simulations.schema_packages.atoms_state import AtomsState
 from nomad_simulations.schema_packages.general import Simulation
 from nomad_simulations.schema_packages.model_system import (
     ModelSystem,
     Representation,
 )
+from nomad_simulations.schema_packages.particle_state import AtomState
 
 from . import logger
 
@@ -249,7 +249,7 @@ class TestSimulation:
                     if atom_label is not None:
                         # Instantiate directly with the chemical symbol
                         model_system.particle_states.append(
-                            AtomsState(chemical_symbol=atom_label)
+                            AtomState(chemical_symbol=atom_label)
                         )
                 n_atoms = len(model_system.particle_states)
                 particle_indices = np.arange(n_atoms - len(atom_labels), n_atoms)
@@ -310,7 +310,7 @@ class TestSimulation:
         """
         root = ModelSystem(is_representative=True)
         root.particle_states.extend(
-            AtomsState(chemical_symbol=symbol, atomic_number=number)
+            AtomState(chemical_symbol=symbol, atomic_number=number)
             for symbol, number in particle_identities
         )
 
@@ -327,7 +327,7 @@ class TestSimulation:
         root = ModelSystem(is_representative=True, composition_formula='Custom(1)')
         root.representations.append(Representation())
         for sym in ['H', 'H', 'O']:
-            root.particle_states.append(AtomsState(chemical_symbol=sym))
+            root.particle_states.append(AtomState(chemical_symbol=sym))
 
         sim = Simulation(model_system=[root])
         sim.normalize(EntryArchive(), logger=logger)

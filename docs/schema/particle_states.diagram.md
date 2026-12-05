@@ -15,7 +15,7 @@ This diagram shows the relationships between schema classes:
 classDiagram
     class AtomicOrbitals {
     }
-    class AtomsState {
+    class AtomState {
     }
     class CGBeadState {
     }
@@ -25,9 +25,9 @@ classDiagram
     }
     class ParticleState {
     }
-    ParticleState <|-- AtomsState
+    ParticleState <|-- AtomState
     ParticleState <|-- CGBeadState
-    AtomsState *-- ElectronicState
+    AtomState *-- ElectronicState
 ```
 
 <p class="uml-legend__title">Legend</p>

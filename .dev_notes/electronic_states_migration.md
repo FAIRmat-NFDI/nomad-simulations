@@ -7,7 +7,7 @@ This page is developer-focused and complements the user-facing
 
 Earlier versions of the schema allowed direct assignment of
 `SphericalSymmetryState` lists to a field called `orbitals_state` on
-`AtomsState`. This pattern is deprecated. The modern approach requires
+`AtomState`. This pattern is deprecated. The modern approach requires
 wrapping those states in an `ElectronicState` container and assigning to
 the `electronic_state` field instead. Parsers and analysis code using the
 old pattern must update to the new hierarchy.
@@ -66,7 +66,7 @@ shows how to extract orbital information from model systems.
 
 Property calculations reference electronic states through entity/orbital
 reference fields (like `entity_ref` or `orbitals_state_ref`) that point to
-`ElectronicState` instances. To access the parent `AtomsState`, use the
+`ElectronicState` instances. To access the parent `AtomState`, use the
 `get_parent_entity()` helper method. This Pattern A architecture eliminates
 circular references while maintaining clean navigation through the
 hierarchy.

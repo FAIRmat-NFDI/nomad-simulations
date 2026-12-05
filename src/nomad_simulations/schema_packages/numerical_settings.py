@@ -18,9 +18,9 @@ if TYPE_CHECKING:
     from nomad.metainfo import Section
     from structlog.stdlib import BoundLogger
 
-from nomad_simulations.schema_packages.atoms_state import AtomsState
 from nomad_simulations.schema_packages.data_types import positive_float
 from nomad_simulations.schema_packages.model_system import ModelSystem
+from nomad_simulations.schema_packages.particle_state import AtomState
 from nomad_simulations.schema_packages.utils import log
 
 configuration = config.get_plugin_entry_point(
@@ -1156,12 +1156,12 @@ class FrozenCore(NumericalSettings):
 
     """
 
-    ####  MolecularOrbitalsState has not been implemented yet.
+    ####  MolecularOrbitalState has not been implemented yet.
     # core_orbitals_ref = Quantity(
-    #     type=MolecularOrbitalsState,
+    #     type=MolecularOrbitalState,
     #     shape=['n_frozen_core_orbitals'],
     #     description="""
-    #     References to the atomic OrbitalsState sections to keep frozen.
+    #     References to the atomic SphericalSymmetryState sections to keep frozen.
     #     """,
     # )
 
@@ -1262,10 +1262,10 @@ class Pseudopotential(NumericalSettings):
     )
 
     species_scope = Quantity(
-        type=AtomsState,
+        type=AtomState,
         shape=['*'],
         description="""
-        References to the `AtomsState` sections using this pseudopotential.
+        References to the `AtomState` sections using this pseudopotential.
         """,
     )
 

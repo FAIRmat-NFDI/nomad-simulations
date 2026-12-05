@@ -9,9 +9,7 @@ if TYPE_CHECKING:
     from nomad.datamodel.datamodel import EntryArchive
     from structlog.stdlib import BoundLogger
 
-from nomad_simulations.schema_packages.atoms_state import (
-    ElectronicState,
-)
+from nomad_simulations.schema_packages.particle_state import ElectronicState
 from nomad_simulations.schema_packages.physical_property import PhysicalProperty
 from nomad_simulations.schema_packages.properties.band_gap import ElectronicBandGap
 
@@ -224,7 +222,7 @@ class Occupancy(PhysicalProperty):
     fully emptied, which have an effect on the electron-electron interaction effects.
 
     The `orbitals_state_ref` field points to an `ElectronicState` describing the orbital. To access
-    the parent AtomsState, use `orbitals_state_ref.get_parent_entity()`. This follows the
+    the parent AtomState, use `orbitals_state_ref.get_parent_entity()`. This follows the
     ElectronicState gateway pattern.
     """
 
@@ -235,7 +233,7 @@ class Occupancy(PhysicalProperty):
         description="""
         Reference to the `ElectronicState` section in which the occupancy is calculated.
         This can reference individual orbitals, orbital manifolds, or hybrid/molecular orbitals.
-        The parent AtomsState can be accessed via `orbitals_state_ref.get_parent_entity()`.
+        The parent AtomState can be accessed via `orbitals_state_ref.get_parent_entity()`.
         """,
     )
 

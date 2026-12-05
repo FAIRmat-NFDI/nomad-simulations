@@ -30,9 +30,9 @@ Chemical formulas in different formats: descriptive, reduced, IUPAC, Hill, anony
 
 ## [Particle States](particle_states.md)
 
-Complete particle state hierarchy: ParticleState base class, AtomsState with detailed atomic properties, and CGBeadState
+Complete particle state hierarchy: ParticleState base class, AtomState with detailed atomic properties, and CGBeadState
 
-**Key sections:** ParticleState, AtomsState, CGBeadState, AtomicOrbitals, CoreHole
+**Key sections:** ParticleState, AtomState, CGBeadState, AtomicOrbitals, CoreHole
 
 ## [Symmetry](symmetry.md)
 

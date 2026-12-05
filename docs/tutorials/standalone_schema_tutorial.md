@@ -67,10 +67,10 @@ without parser-plugin complexity. The page ends with a short normalization-metho
     --8<-- "snippets/tutorials/part2_foundations/assignment_2_4.py"
     ```
 
-## Assignment 2.5: `AtomsState` and atomic numbers
+## Assignment 2.5: `AtomState` and atomic numbers
 
 !!! abstract "Assignment 2.5"
-    Create `AtomsState` entries for `Ga` and `As` and resolve atomic numbers.
+    Create `AtomState` entries for `Ga` and `As` and resolve atomic numbers.
 
 ### Related schema diagrams
 
