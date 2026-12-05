@@ -5,7 +5,7 @@ import pytest
 from nomad.datamodel import EntryArchive
 from nomad.units import ureg
 
-from nomad_simulations.schema_packages.atoms_state import AtomsState
+from nomad_simulations.schema_packages.atoms_state import AtomState
 
 # from nomad_simulations.schema_packages.method import ModelMethod
 from nomad_simulations.schema_packages.force_field import (
@@ -1058,8 +1058,8 @@ def test_potentials(
 
 class TestParticleParameters:
     def test_basic_instantiation(self):
-        ps_o = AtomsState(label='OW')
-        ps_h1 = AtomsState(label='HW1')
+        ps_o = AtomState(label='OW')
+        ps_h1 = AtomState(label='HW1')
         ap = ParticleParameters()
         ap.particle_type = 'OW'
         ap.species_scope = [ps_o, ps_h1]
@@ -1078,9 +1078,9 @@ class TestParticleParameters:
 
 class TestParticleParametersContainer:
     def test_normalize_passes_for_non_overlapping_scope(self):
-        ps_o = AtomsState(label='OW')
-        ps_h1 = AtomsState(label='HW1')
-        ps_h2 = AtomsState(label='HW2')
+        ps_o = AtomState(label='OW')
+        ps_h1 = AtomState(label='HW1')
+        ps_h2 = AtomState(label='HW2')
         apc = ParticleParametersContainer()
         ap_o = ParticleParameters()
         ap_o.particle_type = 'OW'
@@ -1094,7 +1094,7 @@ class TestParticleParametersContainer:
         apc.normalize(EntryArchive(), logger)
 
     def test_normalize_logs_for_overlapping_scope(self):
-        ps_shared = AtomsState(label='OW')
+        ps_shared = AtomState(label='OW')
         apc = ParticleParametersContainer()
         ap1 = ParticleParameters()
         ap1.particle_type = 'OW'
@@ -1110,18 +1110,18 @@ class TestParticleParametersContainer:
         assert ap2.species_scope == [ps_shared]
 
     def test_normalize_resolves_species_scope_from_archive(self):
-        """species_scope is populated by matching particle_type against AtomsState.label.
+        """species_scope is populated by matching particle_type against AtomState.label.
 
         A decoy ModelSystem at index 0 holds different labels so the test fails
         if normalize() uses model_system[0] instead of model_system[-1].
         """
-        decoy_ps = AtomsState(label='DECOY')
+        decoy_ps = AtomState(label='DECOY')
         ms_decoy = ModelSystem()
         ms_decoy.particle_states = [decoy_ps]
 
-        ps_o = AtomsState(label='OW')
-        ps_h1 = AtomsState(label='HW')
-        ps_h2 = AtomsState(label='HW')
+        ps_o = AtomState(label='OW')
+        ps_h1 = AtomState(label='HW')
+        ps_h2 = AtomState(label='HW')
         ms = ModelSystem()
         ms.particle_states = [ps_o, ps_h1, ps_h2]
 
@@ -1147,8 +1147,8 @@ class TestParticleParametersContainer:
         assert set(ap_h.species_scope) == {ps_h1, ps_h2}
 
     def test_normalize_species_scope_empty_when_no_match(self):
-        """species_scope stays empty when particle_type matches no AtomsState.label."""
-        ps_o = AtomsState(label='OW')
+        """species_scope stays empty when particle_type matches no AtomState.label."""
+        ps_o = AtomState(label='OW')
         ms = ModelSystem()
         ms.particle_states = [ps_o]
         simulation = Simulation()
@@ -1158,7 +1158,7 @@ class TestParticleParametersContainer:
 
         apc = ParticleParametersContainer()
         ap = ParticleParameters()
-        ap.particle_type = 'CT'  # no AtomsState with this label
+        ap.particle_type = 'CT'  # no AtomState with this label
         apc.particle_parameters = [ap]
         apc.normalize(archive, logger)
 

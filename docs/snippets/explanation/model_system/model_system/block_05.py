@@ -1,5 +1,5 @@
 from nomad_simulations.schema_packages.model_system import ModelSystem
-from nomad_simulations.schema_packages.atoms_state import AtomsState
+from nomad_simulations.schema_packages.atoms_state import AtomState
 import numpy as np
 from nomad.units import ureg
 
@@ -22,7 +22,7 @@ positions = np.array([
 silicon.positions = positions
 
 for i in range(2):
-    atom = AtomsState(chemical_symbol='Si')
+    atom = AtomState(chemical_symbol='Si')
     silicon.particle_states.append(atom)
 
 # Normalization will generate symmetry info and chemical formulas

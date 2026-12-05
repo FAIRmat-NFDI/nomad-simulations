@@ -56,7 +56,7 @@ if TYPE_CHECKING:
     from structlog.stdlib import BoundLogger
 
 from nomad_simulations.schema_packages.atoms_state import (
-    AtomsState,
+    AtomState,
     ElectronicState,
     ParticleState,
 )
@@ -1258,7 +1258,7 @@ class ModelSystem(System, Representation):
     Particle positions are held at the top level in the quantity "positions"
     and more detailed per‐particle information, e.g., electronic state information,
     are stored in the subsection "particle_states". Parsers may populate generic
-    `ParticleState` entries or specialized subclasses such as `AtomsState` and
+    `ParticleState` entries or specialized subclasses such as `AtomState` and
     `CGBeadState`. ModelSystem normalization does not reassign between these types.
 
     Downstream subsystems refer to particles via `particle_indices`.
@@ -1528,9 +1528,9 @@ class ModelSystem(System, Representation):
 
                 positions       : [[…], […], […]]      # 3 atoms
                 particle_states :
-                    [0] AtomsState(H)
-                    [1] AtomsState(H)
-                    [2] AtomsState(O)
+                    [0] AtomState(H)
+                    [1] AtomState(H)
+                    [2] AtomState(O)
         """,
     )
 
@@ -1625,7 +1625,7 @@ class ModelSystem(System, Representation):
         Determine if the system can be classified as "atomic".
 
         Criterion:
-          - All relevant particle states must be `AtomsState`.
+          - All relevant particle states must be `AtomState`.
           - For subsystems, "relevant" means the root-system particle states
             referenced by `particle_indices`.
 
@@ -1633,7 +1633,7 @@ class ModelSystem(System, Representation):
           - Gate downstream atom-specific functionality such as ASE conversion,
             MatID classification, and symmetry analysis.
         Returns:
-            bool: True if all relevant particle states are `AtomsState`, False otherwise.
+            bool: True if all relevant particle states are `AtomState`, False otherwise.
         """
 
         if self._cache.get('is_atomic') is not None:
@@ -1653,7 +1653,7 @@ class ModelSystem(System, Representation):
                     particle_states = []
 
         is_atomic = bool(particle_states) and all(
-            isinstance(particle_state, AtomsState) for particle_state in particle_states
+            isinstance(particle_state, AtomState) for particle_state in particle_states
         )
 
         self._cache['is_atomic'] = is_atomic
@@ -1671,7 +1671,7 @@ class ModelSystem(System, Representation):
             symbols = [
                 s
                 for s, ps in zip(symbols, self.particle_states, strict=True)
-                if not (isinstance(ps, AtomsState) and s == 'X')
+                if not (isinstance(ps, AtomState) and s == 'X')
             ]
 
         self._cache['symbols_without_ghost_atoms'] = symbols
@@ -1769,7 +1769,7 @@ class ModelSystem(System, Representation):
                                    geometric views to ASE format while keeping the same atomic positions.
 
         This method is intentionally atom-specific. It requires resolved particle labels
-        to be valid chemical symbols and is therefore only suitable for `AtomsState`-based
+        to be valid chemical symbols and is therefore only suitable for `AtomState`-based
         systems.
 
         Uses:
@@ -2210,7 +2210,7 @@ class ModelSystem(System, Representation):
         for i, (symbol, atomic_number) in enumerate(
             zip(ase_atoms.get_chemical_symbols(), ase_atoms.get_atomic_numbers())
         ):
-            state = AtomsState(chemical_symbol=symbol, atomic_number=atomic_number)
+            state = AtomState(chemical_symbol=symbol, atomic_number=atomic_number)
 
             # Map initial charges if available
             if has_initial_charges:

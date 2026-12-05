@@ -20,7 +20,7 @@ if TYPE_CHECKING:
     from structlog.stdlib import BoundLogger
 
 from nomad_simulations.schema_packages.atoms_state import (
-    AtomsState,
+    AtomState,
     BaseSpinOrbitalState,
     CoreHole,
     ElectronicState,
@@ -1046,7 +1046,7 @@ class BrokenSymmetryCenter(ArchiveSection):
     """
 
     atom_ref = Quantity(
-        type=Reference(AtomsState),
+        type=Reference(AtomState),
         description="""
         Reference to the atom/site participating in the broken-symmetry assignment.
         """,
@@ -1219,7 +1219,7 @@ class TB(ModelMethodElectronic):
 
             `orbitals_ref= [ElectronicState('pz'), ElectronicState('pz')]`
 
-        The relevant atoms information can be accessed from the parent AtomsState sections:
+        The relevant atoms information can be accessed from the parent AtomState sections:
 
             ```
                 atom_state = orbitals_ref[i].m_parent
@@ -2028,19 +2028,19 @@ class DMFT(ModelMethodElectronic):
         References to the `ElectronicState` sections that contain the orbitals information which are
         relevant for the `DMFT` calculation.
 
-        Example: hydrogenated graphene with 3 atoms in the unit cell. The full list of `AtomsState` would
+        Example: hydrogenated graphene with 3 atoms in the unit cell. The full list of `AtomState` would
         be
             [
-                AtomsState(chemical_symbol='C', electronic_state=ElectronicState(basis_orbitals=[SphericalSymmetryState('s'), SphericalSymmetryState('px'), SphericalSymmetryState('py'), SphericalSymmetryState('pz')])),
-                AtomsState(chemical_symbol='C', electronic_state=ElectronicState(basis_orbitals=[SphericalSymmetryState('s'), SphericalSymmetryState('px'), SphericalSymmetryState('py'), SphericalSymmetryState('pz')])),
-                AtomsState(chemical_symbol='H', electronic_state=ElectronicState(basis_orbitals=[SphericalSymmetryState('s')])),
+                AtomState(chemical_symbol='C', electronic_state=ElectronicState(basis_orbitals=[SphericalSymmetryState('s'), SphericalSymmetryState('px'), SphericalSymmetryState('py'), SphericalSymmetryState('pz')])),
+                AtomState(chemical_symbol='C', electronic_state=ElectronicState(basis_orbitals=[SphericalSymmetryState('s'), SphericalSymmetryState('px'), SphericalSymmetryState('py'), SphericalSymmetryState('pz')])),
+                AtomState(chemical_symbol='H', electronic_state=ElectronicState(basis_orbitals=[SphericalSymmetryState('s')])),
             ]
 
         The relevant orbitals for the TB model are the `'pz'` ones for each `'C'` atom. Then, we define:
 
             orbitals_ref = [ElectronicState('pz'), ElectronicState('pz')]
 
-        The relevant impurities information can be accesed from the parent AtomsState sections:
+        The relevant impurities information can be accesed from the parent AtomState sections:
             impurity_state = orbitals_ref[i].m_parent
             index = orbitals_ref[i].m_parent_index
             impurity_position = orbitals_ref[i].m_parent.m_parent.positions[index]
@@ -2065,8 +2065,8 @@ class DMFT(ModelMethodElectronic):
     )
 
     # ? Check this once magnetic states are better covered in the schema. This will be probably under `ModelSystem`
-    # ? by checking the spins in `AtomsState` for the `AtomicCell`
-    # ! Check solid_dmft example by using magmom (atomic magnetic moments), and improve on AtomsState to include such moments
+    # ? by checking the spins in `AtomState` for the `AtomicCell`
+    # ! Check solid_dmft example by using magmom (atomic magnetic moments), and improve on AtomState to include such moments
     magnetic_state = Quantity(
         type=MEnum('paramagnetic', 'ferromagnetic', 'antiferromagnetic'),
         description="""

@@ -20,7 +20,7 @@ from nomad_simulations.schema_packages.data_types import (
 from nomad_simulations.schema_packages.utils import log
 
 # @JFRudzinski: TODO rename this file particles_state.py or place ParticleState in model_system.py
-# @JFRudzinski: TODO and make separate module files for AtomsState, CGBeadState, etc.
+# @JFRudzinski: TODO and make separate module files for AtomState, CGBeadState, etc.
 
 
 class BaseSpinOrbitalState(Entity):
@@ -744,14 +744,14 @@ class ElectronicState(Entity):
     def get_parent_entity(self):
         """
         Recursively navigate up the hierarchy to find the containing parent entity
-        (AtomsState or ModelSystem).
+        (AtomState or ModelSystem).
 
         This works for both:
-        - Top-level ElectronicState (direct child of AtomsState/ModelSystem)
+        - Top-level ElectronicState (direct child of AtomState/ModelSystem)
         - Sub-state ElectronicState (child of another ElectronicState)
 
         Returns:
-            The containing parent entity (AtomsState or ModelSystem), or None if not found.
+            The containing parent entity (AtomState or ModelSystem), or None if not found.
         """
         parent = getattr(self, 'm_parent', None)
         if parent is None:
@@ -767,10 +767,10 @@ class ElectronicState(Entity):
     def get_name(self) -> str | None:
         """
         Generate a descriptive name for this ElectronicState by combining information from
-        the spin_orbit_state and the containing parent entity (AtomsState or ModelSystem).
+        the spin_orbit_state and the containing parent entity (AtomState or ModelSystem).
 
         The parent entity provides context via:
-        - get_label() method for AtomsState (returns chemical symbol, e.g., "Ga")
+        - get_label() method for AtomState (returns chemical symbol, e.g., "Ga")
         - name attribute for ModelSystem (returns system name, e.g., "GaAs_bulk")
 
         Returns:
@@ -781,7 +781,7 @@ class ElectronicState(Entity):
             return None
 
         # Get label/name from parent entity
-        # AtomsState uses get_label() to return chemical symbol (e.g., "Ga")
+        # AtomState uses get_label() to return chemical symbol (e.g., "Ga")
         # ModelSystem uses name attribute (e.g., "GaAs_bulk")
         if hasattr(parent_entity, 'get_label'):
             entity_label = parent_entity.get_label()
@@ -887,7 +887,7 @@ class ParticleState(Entity):
 
     `ParticleState` defines representation-agnostic quantities that can be shared
     across particle kinds. Domain-specific quantities should be introduced in
-    specialized subclasses (for example `AtomsState` and `CGBeadState`).
+    specialized subclasses (for example `AtomState` and `CGBeadState`).
     """
 
     label = Quantity(
@@ -905,7 +905,7 @@ class ParticleState(Entity):
 
         This is an immutable per-particle descriptor intended for downstream
         analyses that require per-particle masses.
-        For `AtomsState`, it is the mass of the modeled atomic site (including
+        For `AtomState`, it is the mass of the modeled atomic site (including
         isotope/effective choices provided by the source data). For `CGBeadState`,
         it is the bead mass.
         Method-related mass assignments belong in method-specific sections.
@@ -919,7 +919,7 @@ class ParticleState(Entity):
         return self.label
 
 
-class AtomsState(ParticleState):
+class AtomState(ParticleState):
     """
     A base section to define each atom's state information.
 
@@ -929,7 +929,7 @@ class AtomsState(ParticleState):
 
     Method-dependent observables that are not intrinsic atom descriptors (for example,
     atom-in-molecule partial charges from Mulliken/Hirshfeld/RESP analyses) are
-    out of scope for `AtomsState` and should be stored in method-specific sections.
+    out of scope for `AtomState` and should be stored in method-specific sections.
     """
 
     chemical_symbol = Quantity(
@@ -967,7 +967,7 @@ class AtomsState(ParticleState):
 
     # TODO: legacy quantity, retained temporarily for compatibility. Remove or migrate it
     # once atomic spin states are represented consistently through
-    # `AtomsState.electronic_state.spin_orbit_state`.
+    # `AtomState.electronic_state.spin_orbit_state`.
     spin = Quantity(
         type=np.int32,
         default=0,
@@ -1010,7 +1010,7 @@ class AtomsState(ParticleState):
                 return ase.data.chemical_symbols[self.atomic_number]
             except IndexError:
                 logger.error(
-                    'The `AtomsState.atomic_number` is out of range of the periodic table.'
+                    'The `AtomState.atomic_number` is out of range of the periodic table.'
                 )
         return None
 
@@ -1031,7 +1031,7 @@ class AtomsState(ParticleState):
                 return ase.data.atomic_numbers[self.chemical_symbol]
             except IndexError:
                 logger.error(
-                    'The `AtomsState.chemical_symbol` is not recognized in the periodic table.'
+                    'The `AtomState.chemical_symbol` is not recognized in the periodic table.'
                 )
         return None
 
@@ -1047,7 +1047,7 @@ class AtomsState(ParticleState):
             # If both are set, check if they match
             if self.atomic_number != ase.data.atomic_numbers[self.chemical_symbol]:
                 logger.error(
-                    'The `AtomsState.atomic_number` and `chemical_symbol` do not match.'
+                    'The `AtomState.atomic_number` and `chemical_symbol` do not match.'
                 )
 
 

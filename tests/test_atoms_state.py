@@ -4,7 +4,7 @@ from nomad.datamodel import EntryArchive
 from nomad.units import ureg
 
 from nomad_simulations.schema_packages.atoms_state import (
-    AtomsState,
+    AtomState,
     CGBeadState,
     CoreHole,
     ElectronicState,
@@ -345,9 +345,9 @@ class TestCoreHole:
             assert core_hole.occupation == results[2]
 
 
-class TestAtomsState:
+class TestAtomState:
     """
-    Tests the `AtomsState` class defined in atoms_state.py.
+    Tests the `AtomState` class defined in atoms_state.py.
     """
 
     @pytest.mark.parametrize(
@@ -363,7 +363,7 @@ class TestAtomsState:
         """
         Test that providing a chemical_symbol sets the correct atomic_number after normalization.
         """
-        atom_state = AtomsState(chemical_symbol=chemical_symbol)
+        atom_state = AtomState(chemical_symbol=chemical_symbol)
         atom_state.normalize(EntryArchive(), logger)
         assert atom_state.atomic_number == atomic_number
 
@@ -394,7 +394,7 @@ class TestAtomsState:
         """
         Test that providing an atomic_number sets the correct chemical_symbol after normalization.
         """
-        atom_state = AtomsState(atomic_number=atomic_number)
+        atom_state = AtomState(atomic_number=atomic_number)
         atom_state.normalize(EntryArchive(), logger)
         assert atom_state.chemical_symbol == chemical_symbol
         assert atom_state.get_label() == label

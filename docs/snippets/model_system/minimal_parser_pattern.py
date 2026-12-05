@@ -1,7 +1,7 @@
 import numpy as np
 from nomad.units import ureg
 
-from nomad_simulations.schema_packages.atoms_state import AtomsState
+from nomad_simulations.schema_packages.atoms_state import AtomState
 from nomad_simulations.schema_packages.model_system import ModelSystem
 
 
@@ -15,6 +15,6 @@ def minimal_model_system_example() -> ModelSystem:
     model_system.periodic_boundary_conditions = [True, True, True]
 
     for symbol in ['Si', 'Si']:
-        model_system.particle_states.append(AtomsState(chemical_symbol=symbol))
+        model_system.particle_states.append(AtomState(chemical_symbol=symbol))
 
     return model_system

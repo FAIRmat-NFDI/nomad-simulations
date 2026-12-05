@@ -1,6 +1,6 @@
 # Particle States
 
-**Purpose:** Complete particle state hierarchy: ParticleState base class, AtomsState with detailed atomic properties, and CGBeadState
+**Purpose:** Complete particle state hierarchy: ParticleState base class, AtomState with detailed atomic properties, and CGBeadState
 
 
 ## Relationship map
@@ -11,14 +11,14 @@
 ```mermaid
 classDiagram
     class AtomicOrbitals
-    class AtomsState
+    class AtomState
     class CGBeadState
     class CoreHole
     class ElectronicState
     class ParticleState
-    ParticleState <|-- AtomsState
+    ParticleState <|-- AtomState
     ParticleState <|-- CGBeadState
-    AtomsState *-- ElectronicState : electronic_state
+    AtomState *-- ElectronicState : electronic_state
 ```
 
 <p class="uml-legend__title">Legend</p>
@@ -41,13 +41,13 @@ classDiagram
 | Quantity | Type | Description |
 |---|---|---|
 | `label` | m_str(str) | User- or program-package-defined identifier for this particle. |
-| `mass` | m_float_bounded(float) | <details><summary>Mass associated with this particle/site, in kilograms.</summary>Mass associated with this particle/site, in kilograms.<br>This is an immutable per-particle descriptor intended for downstream<br>analyses that require per-particle masses.<br>For `AtomsState`, it is the mass of the modeled atomic site (including<br>isotope/effective choices provided by the source data). For `CGBeadState`,<br>it is the bead mass.<br>Method-related mass assignments belong in method-specific sections.</details> |
+| `mass` | m_float_bounded(float) | <details><summary>Mass associated with this particle/site, in kilograms.</summary>Mass associated with this particle/site, in kilograms.<br>This is an immutable per-particle descriptor intended for downstream<br>analyses that require per-particle masses.<br>For `AtomState`, it is the mass of the modeled atomic site (including<br>isotope/effective choices provided by the source data). For `CGBeadState`,<br>it is the bead mass.<br>Method-related mass assignments belong in method-specific sections.</details> |
 
-### `AtomsState`
+### `AtomState`
 
 | Section | Description | MetaInfo |
 |---|---|---|
-| `AtomsState` | A base section to define each atom's state information. | [Open in MetaInfo browser](https://nomad-lab.eu/prod/v1/develop/gui/analyze/metainfo/nomad_simulations/section_definitions@nomad_simulations.schema_packages.atoms_state.AtomsState){:target="_blank"} |
+| `AtomState` | A base section to define each atom's state information. | [Open in MetaInfo browser](https://nomad-lab.eu/prod/v1/develop/gui/analyze/metainfo/nomad_simulations/section_definitions@nomad_simulations.schema_packages.atoms_state.AtomState){:target="_blank"} |
 
 | Quantity | Type | Description |
 |---|---|---|

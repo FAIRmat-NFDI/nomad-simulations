@@ -34,7 +34,7 @@ The `_name` property generates human-readable orbital labels by combining availa
 
 ## Understanding Electronic-State Hierarchies
 
-In NOMAD-Simulations archives, `SphericalSymmetryState` information appears through an `ElectronicState` container rather than as a standalone atom-level section. At the `AtomsState` level, the `electronic_state` field holds one `ElectronicState` instance, which can in turn carry a single quantum state descriptor in `spin_orbit_state`, a list of basis functions in `basis_orbitals`, or a hierarchy of finer-grained states in `sub_states`.
+In NOMAD-Simulations archives, `SphericalSymmetryState` information appears through an `ElectronicState` container rather than as a standalone atom-level section. At the `AtomState` level, the `electronic_state` field holds one `ElectronicState` instance, which can in turn carry a single quantum state descriptor in `spin_orbit_state`, a list of basis functions in `basis_orbitals`, or a hierarchy of finer-grained states in `sub_states`.
 
 For a simple hydrogen atom, the archive may contain an `ElectronicState` with a `SphericalSymmetryState` in its `basis_orbitals` list. For a transition metal with multiple d-orbitals, a parent `ElectronicState` can describe the d-manifold while its `sub_states` resolve the individual orbital components. Each child inherits context from the parent, so specifying n=3 and l=2 at the parent level means children need only specify their ml values.
 

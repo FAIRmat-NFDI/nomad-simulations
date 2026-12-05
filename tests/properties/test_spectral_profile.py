@@ -2,7 +2,7 @@ import numpy as np
 import pytest
 from nomad.units import ureg
 
-from nomad_simulations.schema_packages.atoms_state import AtomsState
+from nomad_simulations.schema_packages.atoms_state import AtomState
 from nomad_simulations.schema_packages.general import Simulation
 from nomad_simulations.schema_packages.outputs import Outputs
 from nomad_simulations.schema_packages.properties import (
@@ -170,7 +170,7 @@ class TestElectronicDensityOfStates:
         original_spin = electronic_dos.spin_channel
 
         # Set up particle_states with known atomic numbers for testing
-        particle_states = [AtomsState() for _ in range(2)]
+        particle_states = [AtomState() for _ in range(2)]
         particle_states[0].__dict__['atomic_number'] = 31  # Ga
         particle_states[1].__dict__['atomic_number'] = 33  # As
         model_system.particle_states = particle_states
@@ -330,7 +330,7 @@ class TestElectronicDensityOfStates:
         assert len(orbital_projected) == 3 and len(atom_projected) == 2
         atom_projected_names = [ap.name for ap in atom_projected]
         assert atom_projected_names == ['atom Ga', 'atom As']
-        # Check that the entity_ref of the atom PDOS points to the ElectronicState (not AtomsState)
+        # Check that the entity_ref of the atom PDOS points to the ElectronicState (not AtomState)
         # This is the new architectural pattern where ElectronicState serves as gateway
         assert (
             atom_projected[0].entity_ref

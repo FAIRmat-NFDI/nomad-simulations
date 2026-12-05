@@ -9,7 +9,7 @@ from nomad.datamodel.datamodel import EntryArchive
 from nomad.units import ureg
 from structlog import get_logger
 
-from nomad_simulations.schema_packages.atoms_state import AtomsState
+from nomad_simulations.schema_packages.atoms_state import AtomState
 from nomad_simulations.schema_packages.basis_set import (
     APWBaseOrbital,
     APWLocalOrbital,
@@ -144,7 +144,7 @@ def test_full_apw(
             model_system=[
                 ModelSystem(
                     representations=[Representation()],
-                    particle_states=[AtomsState(chemical_symbol='H')],
+                    particle_states=[AtomState(chemical_symbol='H')],
                 )
             ],
             model_method=[ModelMethod(numerical_settings=[])],
@@ -705,9 +705,9 @@ def test_additional_basis_functions_assigned_to_subset_of_atoms() -> None:
                 ModelSystem(
                     representations=[Representation()],
                     particle_states=[
-                        AtomsState(chemical_symbol='O'),  # idx 0
-                        AtomsState(chemical_symbol='H'),  # idx 1
-                        AtomsState(chemical_symbol='H'),  # idx 2
+                        AtomState(chemical_symbol='O'),  # idx 0
+                        AtomState(chemical_symbol='H'),  # idx 1
+                        AtomState(chemical_symbol='H'),  # idx 2
                     ],
                 )
             ],
@@ -845,10 +845,10 @@ def test_mixed_orbital_aux_ecp() -> None:
                 ModelSystem(
                     representations=[Representation()],
                     particle_states=[
-                        AtomsState(
+                        AtomState(
                             chemical_symbol='H'
                         ),  # /data/model_system/0/particle_states/0
-                        AtomsState(
+                        AtomState(
                             chemical_symbol='O'
                         ),  # /data/model_system/0/particle_states/1
                     ],

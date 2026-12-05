@@ -3,7 +3,7 @@ from nomad import utils
 from nomad.datamodel import EntryArchive
 from nomad.units import ureg
 
-from nomad_simulations.schema_packages.atoms_state import AtomsState
+from nomad_simulations.schema_packages.atoms_state import AtomState
 from nomad_simulations.schema_packages.model_system import ModelSystem
 
 logger = utils.get_logger(__name__)
@@ -15,8 +15,8 @@ model_system.periodic_boundary_conditions = [True, True, True]
 model_system.positions = (
     np.array([[0.0, 0.0, 0.0], [1.3575, 1.3575, 1.3575]]) * ureg.angstrom
 )
-model_system.particle_states.append(AtomsState(chemical_symbol='Si'))
-model_system.particle_states.append(AtomsState(chemical_symbol='Si'))
+model_system.particle_states.append(AtomState(chemical_symbol='Si'))
+model_system.particle_states.append(AtomState(chemical_symbol='Si'))
 
 model_system.normalize(EntryArchive(), logger)
 

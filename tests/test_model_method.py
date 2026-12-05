@@ -4,7 +4,7 @@ from nomad.datamodel import EntryArchive
 from nomad.units import ureg
 
 from nomad_simulations.schema_packages.atoms_state import (
-    AtomsState,
+    AtomState,
     ElectronicState,
     SphericalSymmetryState,
 )
@@ -117,7 +117,7 @@ class TestTB:
                         sub_systems=[
                             ModelSystem(type='active_atom', particle_indices=[2])
                         ],
-                        particle_states=[AtomsState()],
+                        particle_states=[AtomState()],
                     )
                 ],
                 0,
@@ -129,7 +129,7 @@ class TestTB:
                     ModelSystem(
                         is_representative=True,
                         representations=[Representation()],
-                        particle_states=[AtomsState(orbitals_state=[])],
+                        particle_states=[AtomState(orbitals_state=[])],
                         sub_systems=[
                             ModelSystem(type='active_atom', particle_indices=[0])
                         ],
@@ -145,7 +145,7 @@ class TestTB:
                         is_representative=True,
                         representations=[Representation()],
                         particle_states=[
-                            AtomsState(
+                            AtomState(
                                 chemical_symbol='H',
                                 electronic_state=ElectronicState(
                                     basis_orbitals=[
@@ -241,7 +241,7 @@ class TestTB:
                             ModelSystem(type='active_atom', particle_indices=[99])
                         ],
                         particle_states=[
-                            AtomsState(
+                            AtomState(
                                 electronic_state=ElectronicState(
                                     name='missing_index_state',
                                     basis_orbitals=[SphericalSymmetryState()],
@@ -263,7 +263,7 @@ class TestTB:
                         sub_systems=[
                             ModelSystem(type='active_atom', particle_indices=[0])
                         ],
-                        particle_states=[AtomsState()],
+                        particle_states=[AtomState()],
                     )
                 ],
                 None,
@@ -300,7 +300,7 @@ class TestTB:
                         is_representative=True,
                         representations=[Representation()],
                         particle_states=[
-                            AtomsState(
+                            AtomState(
                                 chemical_symbol='H',
                                 electronic_state=ElectronicState(
                                     basis_orbitals=[
@@ -922,7 +922,7 @@ class TestBSDFT:
     def _spin_centers(*ms_quantum_numbers: float | None) -> list[BrokenSymmetryCenter]:
         return [
             BrokenSymmetryCenter(
-                atom_ref=AtomsState(chemical_symbol='Fe'),
+                atom_ref=AtomState(chemical_symbol='Fe'),
                 spin_state=(
                     SphericalSymmetryState(ms_quantum_number=ms_quantum_number)
                     if ms_quantum_number is not None
@@ -933,8 +933,8 @@ class TestBSDFT:
         ]
 
     def test_valid_bsdft_mixed_spin_centers(self, log_output):
-        site_a = AtomsState(chemical_symbol='Fe', label='Fe1')
-        site_b = AtomsState(chemical_symbol='Fe', label='Fe2')
+        site_a = AtomState(chemical_symbol='Fe', label='Fe1')
+        site_b = AtomState(chemical_symbol='Fe', label='Fe2')
         bsdft = BSDFT(
             reference_form='UKS',
             is_spin_polarized=True,
@@ -1572,9 +1572,9 @@ class TestHubbardInteractions:
         """
         Test that `HubbardInteractions` is accepted as a `HamiltonianTerm` under
         `ModelMethod.contributions` and that `orbitals_ref` holds references to
-        `ElectronicState` sections defined under an `AtomsState`.
+        `ElectronicState` sections defined under an `AtomState`.
         """
-        atoms_state = AtomsState(chemical_symbol='Ni')
+        atoms_state = AtomState(chemical_symbol='Ni')
         orbital = ElectronicState(
             spin_orbit_state=SphericalSymmetryState(
                 n_quantum_number=3, l_quantum_number=2

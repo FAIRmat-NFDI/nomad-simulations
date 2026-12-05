@@ -31,7 +31,7 @@ class BaseGreensFunction(PhysicalProperty):
     For example, G(k, ω) will have corresponds to `k_mesh` and `real_frequency` being set.
 
     The `entity_ref` field points to an `ElectronicState` describing the correlated orbitals. To access the
-    parent AtomsState, use `entity_ref.get_parent_entity()`. This follows the ElectronicState gateway pattern.
+    parent AtomState, use `entity_ref.get_parent_entity()`. This follows the ElectronicState gateway pattern.
 
     Further information in M. Wallerberger et al., Comput. Phys. Commun. 235, 2 (2019).
     """
@@ -48,7 +48,7 @@ class BaseGreensFunction(PhysicalProperty):
         type=ElectronicState,
         description="""
         Reference to the `ElectronicState` section describing the correlated orbitals for which the
-        Green's function properties are calculated. The parent AtomsState can be accessed via
+        Green's function properties are calculated. The parent AtomState can be accessed via
         `entity_ref.get_parent_entity()`.
         """,
     )
@@ -233,7 +233,7 @@ class QuasiparticleWeight(PhysicalProperty):
     system, and Z = 0 the Mott state.
 
     The `entity_ref` field points to an `ElectronicState` describing the correlated orbitals. To access the
-    parent AtomsState, use `entity_ref.get_parent_entity()`. This follows the ElectronicState gateway pattern.
+    parent AtomState, use `entity_ref.get_parent_entity()`. This follows the ElectronicState gateway pattern.
     """
 
     iri = 'http://fairmat-nfdi.eu/taxonomy/HybridizationFunction'
@@ -276,7 +276,7 @@ class QuasiparticleWeight(PhysicalProperty):
         type=ElectronicState,
         description="""
         Reference to the `ElectronicState` section describing the correlated orbitals for which the
-        quasiparticle weight is calculated. The parent AtomsState can be accessed via
+        quasiparticle weight is calculated. The parent AtomState can be accessed via
         `entity_ref.get_parent_entity()`.
         """,
     )

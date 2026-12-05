@@ -7,7 +7,7 @@ from nomad.datamodel import EntryArchive
 from nomad.units import ureg
 
 from nomad_simulations.schema_packages.atoms_state import (
-    AtomsState,
+    AtomState,
     CGBeadState,
 )
 from nomad_simulations.schema_packages.general import Simulation
@@ -77,7 +77,7 @@ class TestModelSystem:
 
     def test_to_ase_atoms(self):
         """
-        Verify that a ModelSystem with positions, lattice vectors, and valid AtomsState
+        Verify that a ModelSystem with positions, lattice vectors, and valid AtomState
         entries produces a valid ASE Atoms object with correct cell and symbols.
         Tests both original data and representation data.
         """
@@ -95,9 +95,9 @@ class TestModelSystem:
         )
         sys.representations.append(rep)
 
-        # Add AtomsState entries for 2 atoms
-        a1 = AtomsState(chemical_symbol='Na')
-        a2 = AtomsState(chemical_symbol='Cl')
+        # Add AtomState entries for 2 atoms
+        a1 = AtomState(chemical_symbol='Na')
+        a2 = AtomState(chemical_symbol='Cl')
         sys.particle_states.extend([a1, a2])
 
         # Test using original data (representation_index=None)
@@ -340,9 +340,9 @@ class TestModelSystem:
             periodic_boundary_conditions=pbc,
         )
         sys.representations.append(c)
-        # Add enough AtomsState entries to match len(positions)
+        # Add enough AtomState entries to match len(positions)
         for _ in range(len(positions)):
-            sys.particle_states.append(AtomsState(chemical_symbol='H'))
+            sys.particle_states.append(AtomState(chemical_symbol='H'))
         ase_atoms = sys.to_ase_atoms(representation_index=0, logger=logger)
         stype, dim = sys.resolve_system_type_and_dimensionality(
             ase_atoms, logger=logger
@@ -598,7 +598,7 @@ class TestModelSystem:
         sys.periodic_boundary_conditions = pbc
         sys.lattice_vectors = lattice_vectors
         for sym in ['H', 'O']:
-            sys.particle_states.append(AtomsState(chemical_symbol=sym))
+            sys.particle_states.append(AtomState(chemical_symbol=sym))
 
         with caplog.at_level(logging.WARNING):
             sys.normalize(EntryArchive(), logger=logger)
@@ -658,7 +658,7 @@ def make_water_cu_system(n_h2o: int) -> ModelSystem:
         mol_indices = []
         # H, H, O
         for sym, Z in (('H', 1), ('H', 1), ('O', 8)):
-            st = AtomsState(chemical_symbol=sym, atomic_number=Z)
+            st = AtomState(chemical_symbol=sym, atomic_number=Z)
             root.particle_states.append(st)
             idx = len(root.particle_states) - 1
             mol_indices.append(idx)
@@ -670,7 +670,7 @@ def make_water_cu_system(n_h2o: int) -> ModelSystem:
     # Cu leaf
     cu_leaf = ModelSystem(branch_label='Cu', is_representative=False)
     root.sub_systems.append(cu_leaf)
-    st_cu = AtomsState(chemical_symbol='Cu', atomic_number=29)
+    st_cu = AtomState(chemical_symbol='Cu', atomic_number=29)
     root.particle_states.append(st_cu)
     cu_leaf.particle_indices = [len(root.particle_states) - 1]
 
@@ -737,7 +737,7 @@ class TestModelSystemBondFunctions:
         # Root system with 4 particles
         root = ModelSystem(is_representative=True)
         for sym in ['H', 'O', 'O', 'H']:
-            root.particle_states.append(AtomsState(chemical_symbol=sym))
+            root.particle_states.append(AtomState(chemical_symbol=sym))
         root.n_particles = 4
         root.bond_list = [(0, 1), (1, 2), (2, 3)]  # linear chain H-O-O-H
 
@@ -864,16 +864,16 @@ class TestModelSystemBondFunctions:
         'states, expected',
         [
             ([], False),  # empty
-            ([AtomsState(chemical_symbol='H')], True),
-            ([AtomsState(chemical_symbol='H'), AtomsState(chemical_symbol='O')], True),
+            ([AtomState(chemical_symbol='H')], True),
+            ([AtomState(chemical_symbol='H'), AtomState(chemical_symbol='O')], True),
             ([CGBeadState(bead_symbol='B')], False),
-            ([AtomsState(chemical_symbol='H'), CGBeadState(bead_symbol='B')], False),
+            ([AtomState(chemical_symbol='H'), CGBeadState(bead_symbol='B')], False),
             ([CGBeadState(bead_symbol='H'), CGBeadState(bead_symbol='B')], False),
         ],
     )
     def test_is_atomic_flag(self, states, expected):
         """
-        is_atomic() is True only when all relevant particle_states are AtomsState,
+        is_atomic() is True only when all relevant particle_states are AtomState,
         with [] and any CG/generic presence yielding False.
         """
         ms = ModelSystem()
@@ -885,9 +885,9 @@ class TestModelSystemBondFunctions:
         root = ModelSystem()
         root.particle_states.extend(
             [
-                AtomsState(chemical_symbol='H'),
+                AtomState(chemical_symbol='H'),
                 CGBeadState(bead_symbol='B'),
-                AtomsState(chemical_symbol='O'),
+                AtomState(chemical_symbol='O'),
             ]
         )
 
@@ -914,7 +914,7 @@ class TestModelSystemSymbols:
         """
         ms = ModelSystem()
         for s in ['H', 'O', 'H', 'O']:
-            ms.particle_states.append(AtomsState(chemical_symbol=s))
+            ms.particle_states.append(AtomState(chemical_symbol=s))
         assert ms.get_symbols() == ['H', 'O', 'H', 'O']
 
     def test_symbols_child_order_and_duplicates(self):
@@ -924,7 +924,7 @@ class TestModelSystemSymbols:
         """
         root = ModelSystem()
         for s in ['H', 'O', 'H', 'O']:
-            root.particle_states.append(AtomsState(chemical_symbol=s))
+            root.particle_states.append(AtomState(chemical_symbol=s))
         child = ModelSystem()
         child.particle_indices = [3, 0, 0, 1]
         root.sub_systems.append(child)
@@ -936,7 +936,7 @@ class TestModelSystemSymbols:
         """
         root = ModelSystem()
         for s in ['H', 'O']:
-            root.particle_states.append(AtomsState(chemical_symbol=s))
+            root.particle_states.append(AtomState(chemical_symbol=s))
         child = ModelSystem()
         child.particle_indices = None
         root.sub_systems.append(child)
@@ -949,7 +949,7 @@ class TestModelSystemSymbols:
         """
         root = ModelSystem()
         for s in ['H', 'O']:
-            root.particle_states.append(AtomsState(chemical_symbol=s))
+            root.particle_states.append(AtomState(chemical_symbol=s))
         child = ModelSystem()
         child.particle_indices = [0, 2]  # 2 is out of range
         root.sub_systems.append(child)
@@ -962,7 +962,7 @@ class TestModelSystemSymbols:
         """
         root = ModelSystem()
         for s in ['H', 'O', 'H']:
-            root.particle_states.append(AtomsState(chemical_symbol=s))
+            root.particle_states.append(AtomState(chemical_symbol=s))
         child = ModelSystem()
         child.particle_indices = [-1, 0]
         root.sub_systems.append(child)
@@ -975,7 +975,7 @@ class TestModelSystemSymbols:
         """
         root = ModelSystem()
         for s in ['H', 'O', 'H', 'O', 'Cu']:
-            root.particle_states.append(AtomsState(chemical_symbol=s))
+            root.particle_states.append(AtomState(chemical_symbol=s))
         mid = ModelSystem()
         root.sub_systems.append(mid)
         leaf = ModelSystem()
@@ -998,7 +998,7 @@ class TestModelSystemSubsystemValidation:
         root = ModelSystem(is_representative=True)
         root.positions = np.zeros((n, 3)) * ureg.angstrom
         for _ in range(n):
-            root.particle_states.append(AtomsState(chemical_symbol='H'))
+            root.particle_states.append(AtomState(chemical_symbol='H'))
         return root
 
     def test_root_is_noop(self, caplog):

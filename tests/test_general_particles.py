@@ -3,7 +3,7 @@ import pytest
 from nomad.datamodel import EntryArchive
 
 from nomad_simulations.schema_packages.atoms_state import (
-    AtomsState,
+    AtomState,
     CGBeadState,
     ParticleState,
 )
@@ -42,9 +42,9 @@ class TestSimulationCGAndGeneric:
             # Mixed atoms + beads: H, B, O; indices pick H, O, B, O
             (
                 [
-                    AtomsState(chemical_symbol='H'),
+                    AtomState(chemical_symbol='H'),
                     CGBeadState(bead_symbol='B'),
-                    AtomsState(chemical_symbol='O'),
+                    AtomState(chemical_symbol='O'),
                 ],
                 [[0, 2, 1, 2]],
                 ['B(1)H(1)O(2)'],  # lex order: B < H < O
@@ -81,7 +81,7 @@ def test_qc_atomistic_no_cell():
     sim.model_system.append(root)
 
     for s in ['H', 'O', 'H']:
-        root.particle_states.append(AtomsState(chemical_symbol=s))
+        root.particle_states.append(AtomState(chemical_symbol=s))
 
     leaf = ModelSystem()
     leaf.particle_indices = np.array([0, 1, 2], dtype=int)

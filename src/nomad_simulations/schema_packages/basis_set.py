@@ -15,7 +15,7 @@ from nomad.datamodel.data import ArchiveSection
 from nomad.metainfo import JSON, MEnum, Quantity, SubSection
 from nomad.units import ureg
 
-from nomad_simulations.schema_packages.atoms_state import AtomsState
+from nomad_simulations.schema_packages.atoms_state import AtomState
 from nomad_simulations.schema_packages.general import (
     check_normalized,
     set_not_normalized,
@@ -54,10 +54,10 @@ class BasisSetComponent(ArchiveSection):
     )
 
     species_scope = Quantity(
-        type=AtomsState,
+        type=AtomState,
         shape=['*'],
         description="""
-        Reference to the section `AtomsState` specifying the localization of the basis set.
+        Reference to the section `AtomState` specifying the localization of the basis set.
         """,
     )
 
@@ -557,7 +557,7 @@ class AtomCenteredBasisSet(BasisSetComponent):
           - 'PC': Point charges (or ghost basis centers)
 
         If a code uses a mixture (e.g., GTO + ECP), store them as separate `AtomCenteredBasisSet` sections,
-        while referring to the relevant AtomsState.
+        while referring to the relevant AtomState.
         """,
     )
 
