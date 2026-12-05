@@ -33,7 +33,7 @@ class TestSphericalSymmetryState:
         j_number: float | None,
         mj_number: float | None,
     ) -> None:
-        """Adds l and ml quantum numbers to the `OrbitalsState` section."""
+        """Adds l and ml quantum numbers to the `SphericalSymmetryState` section."""
         orbital_state.l_quantum_number = l_number
         orbital_state.ml_quantum_number = ml_number
         orbital_state.ms_quantum_number = ms_number
@@ -58,7 +58,7 @@ class TestSphericalSymmetryState:
 
         Args:
             number_label (str): The quantum number string to be tested.
-            values (List[int]): The values stored in `OrbitalState`.
+            values (List[int]): The values stored in `SphericalSymmetryState`.
             results (List[bool]): The expected results after validation.
         """
         orbital_state = SphericalSymmetryState(n_quantum_number=2)

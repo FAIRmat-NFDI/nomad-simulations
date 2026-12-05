@@ -1156,12 +1156,12 @@ class FrozenCore(NumericalSettings):
 
     """
 
-    ####  MolecularOrbitalsState has not been implemented yet.
+    ####  MolecularOrbitalState has not been implemented yet.
     # core_orbitals_ref = Quantity(
-    #     type=MolecularOrbitalsState,
+    #     type=MolecularOrbitalState,
     #     shape=['n_frozen_core_orbitals'],
     #     description="""
-    #     References to the atomic OrbitalsState sections to keep frozen.
+    #     References to the atomic SphericalSymmetryState sections to keep frozen.
     #     """,
     # )
 
