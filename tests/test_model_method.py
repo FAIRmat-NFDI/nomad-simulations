@@ -3,11 +3,6 @@ import pytest
 from nomad.datamodel import EntryArchive
 from nomad.units import ureg
 
-from nomad_simulations.schema_packages.particle_state import (
-    AtomState,
-    ElectronicState,
-    SphericalSymmetryState,
-)
 from nomad_simulations.schema_packages.model_method import (
     BSDFT,
     CC,
@@ -37,6 +32,11 @@ from nomad_simulations.schema_packages.model_system import ModelSystem, Represen
 from nomad_simulations.schema_packages.numerical_settings import (
     LocalCorrelationSettings,
     LocalCorrelationThreshold,
+)
+from nomad_simulations.schema_packages.particle_state import (
+    AtomState,
+    ElectronicState,
+    SphericalSymmetryState,
 )
 
 from . import logger

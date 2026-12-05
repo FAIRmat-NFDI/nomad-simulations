@@ -19,13 +19,6 @@ if TYPE_CHECKING:
     from nomad.datamodel.datamodel import EntryArchive
     from structlog.stdlib import BoundLogger
 
-from nomad_simulations.schema_packages.particle_state import (
-    AtomState,
-    BaseSpinOrbitalState,
-    CoreHole,
-    ElectronicState,
-    SphericalSymmetryState,
-)
 from nomad_simulations.schema_packages.data_types import (
     positive_float,
     positive_int,
@@ -33,6 +26,13 @@ from nomad_simulations.schema_packages.data_types import (
 )
 from nomad_simulations.schema_packages.model_system import ModelSystem
 from nomad_simulations.schema_packages.numerical_settings import NumericalSettings
+from nomad_simulations.schema_packages.particle_state import (
+    AtomState,
+    BaseSpinOrbitalState,
+    CoreHole,
+    ElectronicState,
+    SphericalSymmetryState,
+)
 from nomad_simulations.schema_packages.utils import log
 from nomad_simulations.schema_packages.utils.libxc.build import (
     spec_from_id,

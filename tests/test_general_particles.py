@@ -2,13 +2,13 @@ import numpy as np
 import pytest
 from nomad.datamodel import EntryArchive
 
+from nomad_simulations.schema_packages.general import Simulation
+from nomad_simulations.schema_packages.model_system import ModelSystem
 from nomad_simulations.schema_packages.particle_state import (
     AtomState,
     CGBeadState,
     ParticleState,
 )
-from nomad_simulations.schema_packages.general import Simulation
-from nomad_simulations.schema_packages.model_system import ModelSystem
 
 from . import logger
 

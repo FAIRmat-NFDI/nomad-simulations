@@ -1,9 +1,9 @@
 # docs-snippet: runnable
+from nomad_simulations.schema_packages.model_method import BSDFT, BrokenSymmetryCenter
 from nomad_simulations.schema_packages.particle_state import (
     AtomState,
     SphericalSymmetryState,
 )
-from nomad_simulations.schema_packages.model_method import BSDFT, BrokenSymmetryCenter
 
 
 def build_bs_dft_example() -> tuple[object, BSDFT]:

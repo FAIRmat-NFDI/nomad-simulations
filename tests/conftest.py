@@ -12,12 +12,6 @@ from nomad.units import ureg
 from nomad.utils import create_uuid
 from structlog.testing import LogCapture
 
-from nomad_simulations.schema_packages.particle_state import (
-    AtomState,
-    BaseSpinOrbitalState,
-    ElectronicState,
-    SphericalSymmetryState,
-)
 from nomad_simulations.schema_packages.general import Simulation
 from nomad_simulations.schema_packages.model_method import ModelMethod
 from nomad_simulations.schema_packages.model_system import ModelSystem, Representation
@@ -32,6 +26,12 @@ from nomad_simulations.schema_packages.numerical_settings import (
 )
 from nomad_simulations.schema_packages.outputs import (
     Outputs,
+)
+from nomad_simulations.schema_packages.particle_state import (
+    AtomState,
+    BaseSpinOrbitalState,
+    ElectronicState,
+    SphericalSymmetryState,
 )
 from nomad_simulations.schema_packages.properties import (
     DOSProfile,

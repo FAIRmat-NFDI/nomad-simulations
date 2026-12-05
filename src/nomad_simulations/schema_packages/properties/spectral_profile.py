@@ -9,8 +9,8 @@ if TYPE_CHECKING:
     from nomad.datamodel.datamodel import EntryArchive
     from structlog.stdlib import BoundLogger
 
-from nomad_simulations.schema_packages.particle_state import AtomState, ElectronicState
 from nomad_simulations.schema_packages.data_types import positive_float
+from nomad_simulations.schema_packages.particle_state import AtomState, ElectronicState
 from nomad_simulations.schema_packages.physical_property import PhysicalProperty
 from nomad_simulations.schema_packages.properties.band_gap import ElectronicBandGap
 from nomad_simulations.schema_packages.utils import get_sibling_section, log

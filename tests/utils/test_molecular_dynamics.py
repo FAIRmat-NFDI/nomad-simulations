@@ -10,7 +10,6 @@ import pytest
 from nomad.datamodel import EntryArchive
 from nomad.units import ureg
 
-from nomad_simulations.schema_packages.particle_state import AtomState, CGBeadState
 from nomad_simulations.schema_packages.force_field import (
     ForceField,
     ParticleParameters,
@@ -20,6 +19,7 @@ from nomad_simulations.schema_packages.general import Simulation
 from nomad_simulations.schema_packages.model_method import ModelMethod
 from nomad_simulations.schema_packages.model_system import ModelSystem
 from nomad_simulations.schema_packages.outputs import TrajectoryOutputs
+from nomad_simulations.schema_packages.particle_state import AtomState, CGBeadState
 from nomad_simulations.schema_packages.utils.molecular_dynamics import (
     _get_molecular_bead_groups,
     archive_to_universe,

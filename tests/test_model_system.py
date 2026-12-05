@@ -6,10 +6,6 @@ import pytest
 from nomad.datamodel import EntryArchive
 from nomad.units import ureg
 
-from nomad_simulations.schema_packages.particle_state import (
-    AtomState,
-    CGBeadState,
-)
 from nomad_simulations.schema_packages.general import Simulation
 from nomad_simulations.schema_packages.model_system import (
     ChemicalFormula,
@@ -19,6 +15,10 @@ from nomad_simulations.schema_packages.model_system import (
     ModelSystem,
     Representation,
     Symmetry,
+)
+from nomad_simulations.schema_packages.particle_state import (
+    AtomState,
+    CGBeadState,
 )
 
 from . import logger

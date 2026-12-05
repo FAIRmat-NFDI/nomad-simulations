@@ -5,8 +5,6 @@ import pytest
 from nomad.datamodel import EntryArchive
 from nomad.units import ureg
 
-from nomad_simulations.schema_packages.particle_state import AtomState
-
 # from nomad_simulations.schema_packages.method import ModelMethod
 from nomad_simulations.schema_packages.force_field import (
     BondPotential,
@@ -39,6 +37,7 @@ from nomad_simulations.schema_packages.force_field import (
 )
 from nomad_simulations.schema_packages.general import Simulation
 from nomad_simulations.schema_packages.model_system import ModelSystem
+from nomad_simulations.schema_packages.particle_state import AtomState
 
 # from structlog.stdlib import BoundLogger
 from . import logger
