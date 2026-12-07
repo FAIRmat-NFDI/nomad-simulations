@@ -1,7 +1,10 @@
 import numpy as np
 import pytest
 
-from nomad_simulations.schema_packages.model_system import ModelSystem, Representation
+from nomad_simulations.schema_packages.model_system import (
+    AlternativeRepresentation,
+    ModelSystem,
+)
 from nomad_simulations.schema_packages.outputs import Outputs
 from nomad_simulations.schema_packages.properties.energies import TotalEnergy
 from nomad_simulations.schema_packages.workflow.equation_of_state import (
@@ -156,7 +159,7 @@ class TestEquationOfState:
         archive.data.model_system = [
             ModelSystem(
                 representations=[
-                    Representation(
+                    AlternativeRepresentation(
                         lattice_vectors=(np.eye(3) * v ** (1 / 3.0)) if v else v
                     )
                 ]

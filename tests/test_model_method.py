@@ -28,7 +28,10 @@ from nomad_simulations.schema_packages.model_method import (
     XCComponent,
     XCFunctional,
 )
-from nomad_simulations.schema_packages.model_system import ModelSystem, Representation
+from nomad_simulations.schema_packages.model_system import (
+    AlternativeRepresentation,
+    ModelSystem,
+)
 from nomad_simulations.schema_packages.numerical_settings import (
     LocalCorrelationSettings,
     LocalCorrelationThreshold,
@@ -78,7 +81,8 @@ class TestTB:
             (
                 [
                     ModelSystem(
-                        is_representative=True, representations=[Representation()]
+                        is_representative=True,
+                        representations=[AlternativeRepresentation()],
                     )
                 ],
                 0,
@@ -89,7 +93,7 @@ class TestTB:
                 [
                     ModelSystem(
                         is_representative=True,
-                        representations=[Representation()],
+                        representations=[AlternativeRepresentation()],
                         # no sub_systems, so can't find an 'active_atom' child
                     )
                 ],
@@ -101,7 +105,7 @@ class TestTB:
                 [
                     ModelSystem(
                         is_representative=True,
-                        representations=[Representation()],
+                        representations=[AlternativeRepresentation()],
                         sub_systems=[ModelSystem(type='bulk')],
                     )
                 ],
@@ -113,7 +117,7 @@ class TestTB:
                 [
                     ModelSystem(
                         is_representative=True,
-                        representations=[Representation()],
+                        representations=[AlternativeRepresentation()],
                         sub_systems=[
                             ModelSystem(type='active_atom', particle_indices=[2])
                         ],
@@ -128,7 +132,7 @@ class TestTB:
                 [
                     ModelSystem(
                         is_representative=True,
-                        representations=[Representation()],
+                        representations=[AlternativeRepresentation()],
                         particle_states=[AtomState(orbitals_state=[])],
                         sub_systems=[
                             ModelSystem(type='active_atom', particle_indices=[0])
@@ -143,7 +147,7 @@ class TestTB:
                 [
                     ModelSystem(
                         is_representative=True,
-                        representations=[Representation()],
+                        representations=[AlternativeRepresentation()],
                         particle_states=[
                             AtomState(
                                 chemical_symbol='H',
@@ -211,7 +215,8 @@ class TestTB:
                 'Wannier',
                 [
                     ModelSystem(
-                        is_representative=True, representations=[Representation()]
+                        is_representative=True,
+                        representations=[AlternativeRepresentation()],
                     )
                 ],
                 None,
@@ -223,7 +228,7 @@ class TestTB:
                 [
                     ModelSystem(
                         is_representative=True,
-                        representations=[Representation()],
+                        representations=[AlternativeRepresentation()],
                         sub_systems=[ModelSystem(type='bulk')],
                     )
                 ],
@@ -236,7 +241,7 @@ class TestTB:
                 [
                     ModelSystem(
                         is_representative=True,
-                        representations=[Representation()],
+                        representations=[AlternativeRepresentation()],
                         sub_systems=[
                             ModelSystem(type='active_atom', particle_indices=[99])
                         ],
@@ -259,7 +264,7 @@ class TestTB:
                 [
                     ModelSystem(
                         is_representative=True,
-                        representations=[Representation()],
+                        representations=[AlternativeRepresentation()],
                         sub_systems=[
                             ModelSystem(type='active_atom', particle_indices=[0])
                         ],
@@ -281,7 +286,8 @@ class TestTB:
                 'Wannier',
                 [
                     ModelSystem(
-                        is_representative=True, representations=[Representation()]
+                        is_representative=True,
+                        representations=[AlternativeRepresentation()],
                     )
                 ],
                 [
@@ -298,7 +304,7 @@ class TestTB:
                 [
                     ModelSystem(
                         is_representative=True,
-                        representations=[Representation()],
+                        representations=[AlternativeRepresentation()],
                         particle_states=[
                             AtomState(
                                 chemical_symbol='H',
