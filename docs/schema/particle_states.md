@@ -10,8 +10,8 @@
 
 ```mermaid
 classDiagram
-    class AtomicOrbitals
     class AtomState
+    class AtomicOrbitals
     class CGBeadState
     class CoreHole
     class ElectronicState
