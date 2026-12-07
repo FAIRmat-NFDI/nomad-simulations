@@ -12,12 +12,6 @@ from nomad.units import ureg
 from nomad.utils import create_uuid
 from structlog.testing import LogCapture
 
-from nomad_simulations.schema_packages.atoms_state import (
-    AtomsState,
-    BaseSpinOrbitalState,
-    ElectronicState,
-    SphericalSymmetryState,
-)
 from nomad_simulations.schema_packages.general import Simulation
 from nomad_simulations.schema_packages.model_method import ModelMethod
 from nomad_simulations.schema_packages.model_system import ModelSystem, Representation
@@ -32,6 +26,12 @@ from nomad_simulations.schema_packages.numerical_settings import (
 )
 from nomad_simulations.schema_packages.outputs import (
     Outputs,
+)
+from nomad_simulations.schema_packages.particle_state import (
+    AtomState,
+    BaseSpinOrbitalState,
+    ElectronicState,
+    SphericalSymmetryState,
 )
 from nomad_simulations.schema_packages.properties import (
     DOSProfile,
@@ -157,7 +157,7 @@ def generate_model_system(
             for bo in basis_list:
                 e_state.basis_orbitals.append(bo)
 
-            atom_state = AtomsState(chemical_symbol=element)
+            atom_state = AtomState(chemical_symbol=element)
             atom_state.electronic_state = e_state
             atom_state.normalize(EntryArchive(), logger)
             atoms_state.append(atom_state)
@@ -214,7 +214,7 @@ def generate_simulation_electronic_dos(
     variables_energy = Energy(points=energy_points * ureg.joule)
     electronic_dos = ElectronicDensityOfStates(energies=variables_energy)
     outputs.electronic_dos.append(electronic_dos)
-    # Build ElectronicState sub_states for specific orbitals and add them to AtomsState
+    # Build ElectronicState sub_states for specific orbitals and add them to AtomState
     ga_atom = model_system.particle_states[0]
     as_atom = model_system.particle_states[1]
 

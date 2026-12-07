@@ -150,7 +150,7 @@ A vertical is a curated documentation page that focuses on a specific domain or 
    - `simulation` - Root entry point (Simulation, BaseSimulation, Program)
    - `model_system` - Physical system definition (ModelSystem and its direct links to representations, particle states, symmetry)
    - `representations` - Detailed representation hierarchy (ModelSystem → Representation → AlternativeRepresentation)
-   - `particle_states` - Detailed particle properties (ParticleState → AtomsState, CGBeadState, AtomicOrbitals, CoreHole)
+   - `particle_states` - Detailed particle properties (`ParticleState` → `AtomState`, `CGBeadState`), including `ElectronicState` and its subclass `CoreHole`
    - `model_method` - Computational methods (DFT, GW, BSE, etc.)
    - `outputs` - Output properties and results
 
@@ -163,7 +163,7 @@ A vertical is a curated documentation page that focuses on a specific domain or 
    - Each vertical represents ONE inheritance hierarchy
    - Parent class and ALL child classes on the same page
    - Child classes' subsections also included on the same page
-   - Example: `particle_states` contains ParticleState → AtomsState (with OrbitalsState, CoreHole) + CGBeadState
+   - Example: `particle_states` contains `ParticleState` → `AtomState` (with the `electronic_state` subsection) and `CGBeadState`
 
 2. **Complete Hierarchy Per Page**:
    - Include parent class
@@ -224,10 +224,10 @@ Each vertical in `verticals.py` includes:
 'particle_states': {
     'sections': [
         'ParticleState',        # Parent
-        'AtomsState',           # Child 1
+        'AtomState',           # Child 1
         'CGBeadState',          # Child 2
-        'OrbitalsState',        # Subsection of AtomsState
-        'CoreHole',             # Subsection of AtomsState
+        'ElectronicState',     # Type of AtomState.electronic_state
+        'CoreHole',            # Subclass of ElectronicState
     ],
 }
 ```
@@ -235,10 +235,10 @@ Each vertical in `verticals.py` includes:
 **Bad** ✗ Splitting subsections to separate page:
 ```python
 'particle_states': {
-    'sections': ['ParticleState', 'AtomsState', 'CGBeadState'],
+    'sections': ['ParticleState', 'AtomState', 'CGBeadState'],
 }
 'atomic_properties': {  # DON'T DO THIS
-    'sections': ['OrbitalsState', 'CoreHole'],
+    'sections': ['ElectronicState', 'CoreHole'],
 }
 ```
 
@@ -537,7 +537,7 @@ Update `verticals.py` when:
 
 **Rule 2: Subsection Details Separate**
 - Classes that are contained WITHIN others get their own vertical
-- Example: `particle_states` shows `ParticleState → AtomsState, CGBeadState, AtomicOrbitals, CoreHole, HubbardInteractions`
+- Example: `particle_states` shows `ParticleState` → `AtomState`, `CGBeadState`, and includes `ElectronicState` → `CoreHole`
 
 **Rule 3: One Responsibility Per Page**
 - Each vertical should focus on one concept/hierarchy level
@@ -642,10 +642,10 @@ Scenario: `ModelMethod` hierarchy reorganized - `DFT` split into `KSDFT` and `OF
 
 ❌ **Don't**: Split inheritance hierarchies across multiple verticals
 - All parent + children + their subsections must be on ONE page
-- Example: Don't create separate pages for AtomsState and OrbitalsState
+- Example: Keep `ElectronicState` and its subclass `CoreHole` on the same page
 
 ❌ **Don't**: Forget to include subsections of child classes
-- If AtomsState has OrbitalsState, CoreHole subsections, include them all in particle_states vertical
+- Include `AtomState.electronic_state` and its section type `ElectronicState` in the `particle_states` vertical
 
 ❌ **Don't**: Forget to remove deleted classes
 - Old class names will cause pipeline errors

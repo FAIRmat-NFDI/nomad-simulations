@@ -133,7 +133,7 @@ classDiagram
 |---|---|---|
 | `spin_channel` | m_int32(int32) | Spin channel of the corresponding electronic DOS. It can take values of 0 or 1. |
 | `energies_origin` | m_float64(float64) | <details><summary>Energy level denoting the origin along the energy axis, used for comparison and visualization.</summary>Energy level denoting the origin along the energy axis, used for comparison and visualization.<br>This value is fully derived during normalization from the sibling<br>`ElectronicEigenvalues.highest_occupied` (when a resolvable reference is available), so parsers<br>are recommended NOT to populate it directly: any manually set value is recomputed and overwritten<br>on normalization without any logging. Provide `ElectronicEigenvalues.highest_occupied` instead.</details> |
-| `normalization_factor` | m_float64(float64) | Normalization factor for electronic DOS to get a cell-independent intensive DOS. The cell-independent intensive DOS is as the integral from the lowest (most negative) energy to the Fermi level for a neutrally charged system (i.e., the sum of `AtomsState.charge` is zero). |
+| `normalization_factor` | m_float64(float64) | Normalization factor for electronic DOS to get a cell-independent intensive DOS. The cell-independent intensive DOS is as the integral from the lowest (most negative) energy to the Fermi level for a neutrally charged system (i.e., the sum of `AtomState.charge` is zero). |
 
 ### `Occupancy`
 
@@ -143,7 +143,7 @@ classDiagram
 
 | Quantity | Type | Description |
 |---|---|---|
-| `orbitals_state_ref` | Reference | Reference to the `ElectronicState` section in which the occupancy is calculated. This can reference individual orbitals, orbital manifolds, or hybrid/molecular orbitals. The parent AtomsState can be accessed via `orbitals_state_ref.get_parent_entity()`. |
+| `orbitals_state_ref` | Reference | Reference to the `ElectronicState` section in which the occupancy is calculated. This can reference individual orbitals, orbital manifolds, or hybrid/molecular orbitals. The parent AtomState can be accessed via `orbitals_state_ref.get_parent_entity()`. |
 | `spin_channel` | m_int32(int32) | Spin channel of the corresponding electronic property. It can take values of 0 and 1. |
 | `value` | m_float64(float64) | <details><summary>Value of the electronic occupancy for the orbital defined by `orbitals_state_ref`.</summary>Value of the electronic occupancy for the orbital defined by `orbitals_state_ref`.<br>If `spin_channel` is set, then this number is between 0 and 1, where 0 means that<br>the state is unoccupied and 1 means that the state is fully occupied; if `spin_channel`<br>is not set, then this number is between 0 and 2.</details> |
 

@@ -3,8 +3,8 @@ import pytest
 from nomad.datamodel import EntryArchive
 from nomad.units import ureg
 
-from nomad_simulations.schema_packages.atoms_state import (
-    AtomsState,
+from nomad_simulations.schema_packages.particle_state import (
+    AtomState,
     CGBeadState,
     CoreHole,
     ElectronicState,
@@ -21,7 +21,7 @@ def _degeneracy_from_orbital(orbital: SphericalSymmetryState) -> int | None:
 
 class TestSphericalSymmetryState:
     """
-    Test the `SphericalSymmetryState` class defined in atoms_state.py.
+    Test the `SphericalSymmetryState` class defined in particle_state.py.
     """
 
     @staticmethod
@@ -33,7 +33,7 @@ class TestSphericalSymmetryState:
         j_number: float | None,
         mj_number: float | None,
     ) -> None:
-        """Adds l and ml quantum numbers to the `OrbitalsState` section."""
+        """Adds l and ml quantum numbers to the `SphericalSymmetryState` section."""
         orbital_state.l_quantum_number = l_number
         orbital_state.ml_quantum_number = ml_number
         orbital_state.ms_quantum_number = ms_number
@@ -58,7 +58,7 @@ class TestSphericalSymmetryState:
 
         Args:
             number_label (str): The quantum number string to be tested.
-            values (List[int]): The values stored in `OrbitalState`.
+            values (List[int]): The values stored in `SphericalSymmetryState`.
             results (List[bool]): The expected results after validation.
         """
         orbital_state = SphericalSymmetryState(n_quantum_number=2)
@@ -231,7 +231,7 @@ class TestSphericalSymmetryState:
 
 class TestCoreHole:
     """
-    Test the `CoreHole` class defined in atoms_state.py.
+    Test the `CoreHole` class defined in particle_state.py.
     """
 
     @pytest.mark.parametrize(
@@ -345,9 +345,9 @@ class TestCoreHole:
             assert core_hole.occupation == results[2]
 
 
-class TestAtomsState:
+class TestAtomState:
     """
-    Tests the `AtomsState` class defined in atoms_state.py.
+    Tests the `AtomState` class defined in particle_state.py.
     """
 
     @pytest.mark.parametrize(
@@ -363,7 +363,7 @@ class TestAtomsState:
         """
         Test that providing a chemical_symbol sets the correct atomic_number after normalization.
         """
-        atom_state = AtomsState(chemical_symbol=chemical_symbol)
+        atom_state = AtomState(chemical_symbol=chemical_symbol)
         atom_state.normalize(EntryArchive(), logger)
         assert atom_state.atomic_number == atomic_number
 
@@ -394,7 +394,7 @@ class TestAtomsState:
         """
         Test that providing an atomic_number sets the correct chemical_symbol after normalization.
         """
-        atom_state = AtomsState(atomic_number=atomic_number)
+        atom_state = AtomState(atomic_number=atomic_number)
         atom_state.normalize(EntryArchive(), logger)
         assert atom_state.chemical_symbol == chemical_symbol
         assert atom_state.get_label() == label

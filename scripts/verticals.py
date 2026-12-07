@@ -282,10 +282,10 @@ VERTICALS = {
     },
     'particle_states': {
         'title': 'Particle States',
-        'purpose': 'Complete particle state hierarchy: ParticleState base class, AtomsState with detailed atomic properties, and CGBeadState',
+        'purpose': 'Complete particle state hierarchy: ParticleState base class, AtomState with detailed atomic properties, and CGBeadState',
         'sections': [
             'ParticleState',
-            'AtomsState',
+            'AtomState',
             'CGBeadState',
             'AtomicOrbitals',
             'CoreHole',

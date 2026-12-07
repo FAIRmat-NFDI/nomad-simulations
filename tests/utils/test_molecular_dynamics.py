@@ -10,7 +10,6 @@ import pytest
 from nomad.datamodel import EntryArchive
 from nomad.units import ureg
 
-from nomad_simulations.schema_packages.atoms_state import AtomsState, CGBeadState
 from nomad_simulations.schema_packages.force_field import (
     ForceField,
     ParticleParameters,
@@ -20,6 +19,7 @@ from nomad_simulations.schema_packages.general import Simulation
 from nomad_simulations.schema_packages.model_method import ModelMethod
 from nomad_simulations.schema_packages.model_system import ModelSystem
 from nomad_simulations.schema_packages.outputs import TrajectoryOutputs
+from nomad_simulations.schema_packages.particle_state import AtomState, CGBeadState
 from nomad_simulations.schema_packages.utils.molecular_dynamics import (
     _get_molecular_bead_groups,
     archive_to_universe,
@@ -75,7 +75,7 @@ def _build_minimal_archive(n_atoms=3, with_ff_masses=False, with_ff_charges=Fals
     labels = ['O', 'H', 'H']
     particle_states = []
     for sym in labels:
-        ps = AtomsState()
+        ps = AtomState()
         ps.chemical_symbol = sym
         ps.label = sym
         particle_states.append(ps)
@@ -224,7 +224,7 @@ def _build_hierarchy_archive(n_atoms, molecules):
         positions=np.zeros((n_atoms, 3)) * ureg.angstrom,
     )
     root.particle_states = [
-        AtomsState(chemical_symbol='H', label='H') for _ in range(n_atoms)
+        AtomState(chemical_symbol='H', label='H') for _ in range(n_atoms)
     ]
     group = ModelSystem(
         name='group',

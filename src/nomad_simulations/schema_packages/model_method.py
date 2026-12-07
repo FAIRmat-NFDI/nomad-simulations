@@ -19,13 +19,6 @@ if TYPE_CHECKING:
     from nomad.datamodel.datamodel import EntryArchive
     from structlog.stdlib import BoundLogger
 
-from nomad_simulations.schema_packages.atoms_state import (
-    AtomsState,
-    BaseSpinOrbitalState,
-    CoreHole,
-    ElectronicState,
-    SphericalSymmetryState,
-)
 from nomad_simulations.schema_packages.data_types import (
     positive_float,
     positive_int,
@@ -33,6 +26,13 @@ from nomad_simulations.schema_packages.data_types import (
 )
 from nomad_simulations.schema_packages.model_system import ModelSystem
 from nomad_simulations.schema_packages.numerical_settings import NumericalSettings
+from nomad_simulations.schema_packages.particle_state import (
+    AtomState,
+    BaseSpinOrbitalState,
+    CoreHole,
+    ElectronicState,
+    SphericalSymmetryState,
+)
 from nomad_simulations.schema_packages.utils import log
 from nomad_simulations.schema_packages.utils.libxc.build import (
     spec_from_id,
@@ -634,7 +634,7 @@ class RelativityModel(BaseModelMethod):
         description="""
         Specific approximation or decoupling scheme.
           • DKH  : Douglas-Kroll-Hess (all orders)
-          • ZORA : Zeroth-order regular approximation      
+          • ZORA : Zeroth-order regular approximation
           • FORA  : First-order regular approximation
           • IORA  : Improved regular approximation
           • X2C  : Exact two-component
@@ -1046,7 +1046,7 @@ class BrokenSymmetryCenter(ArchiveSection):
     """
 
     atom_ref = Quantity(
-        type=Reference(AtomsState),
+        type=Reference(AtomState),
         description="""
         Reference to the atom/site participating in the broken-symmetry assignment.
         """,
@@ -1219,7 +1219,7 @@ class TB(ModelMethodElectronic):
 
             `orbitals_ref= [ElectronicState('pz'), ElectronicState('pz')]`
 
-        The relevant atoms information can be accessed from the parent AtomsState sections:
+        The relevant atoms information can be accessed from the parent AtomState sections:
 
             ```
                 atom_state = orbitals_ref[i].m_parent
@@ -2028,19 +2028,19 @@ class DMFT(ModelMethodElectronic):
         References to the `ElectronicState` sections that contain the orbitals information which are
         relevant for the `DMFT` calculation.
 
-        Example: hydrogenated graphene with 3 atoms in the unit cell. The full list of `AtomsState` would
+        Example: hydrogenated graphene with 3 atoms in the unit cell. The full list of `AtomState` would
         be
             [
-                AtomsState(chemical_symbol='C', electronic_state=ElectronicState(basis_orbitals=[SphericalSymmetryState('s'), SphericalSymmetryState('px'), SphericalSymmetryState('py'), SphericalSymmetryState('pz')])),
-                AtomsState(chemical_symbol='C', electronic_state=ElectronicState(basis_orbitals=[SphericalSymmetryState('s'), SphericalSymmetryState('px'), SphericalSymmetryState('py'), SphericalSymmetryState('pz')])),
-                AtomsState(chemical_symbol='H', electronic_state=ElectronicState(basis_orbitals=[SphericalSymmetryState('s')])),
+                AtomState(chemical_symbol='C', electronic_state=ElectronicState(basis_orbitals=[SphericalSymmetryState('s'), SphericalSymmetryState('px'), SphericalSymmetryState('py'), SphericalSymmetryState('pz')])),
+                AtomState(chemical_symbol='C', electronic_state=ElectronicState(basis_orbitals=[SphericalSymmetryState('s'), SphericalSymmetryState('px'), SphericalSymmetryState('py'), SphericalSymmetryState('pz')])),
+                AtomState(chemical_symbol='H', electronic_state=ElectronicState(basis_orbitals=[SphericalSymmetryState('s')])),
             ]
 
         The relevant orbitals for the TB model are the `'pz'` ones for each `'C'` atom. Then, we define:
 
             orbitals_ref = [ElectronicState('pz'), ElectronicState('pz')]
 
-        The relevant impurities information can be accesed from the parent AtomsState sections:
+        The relevant impurities information can be accesed from the parent AtomState sections:
             impurity_state = orbitals_ref[i].m_parent
             index = orbitals_ref[i].m_parent_index
             impurity_position = orbitals_ref[i].m_parent.m_parent.positions[index]
@@ -2065,8 +2065,8 @@ class DMFT(ModelMethodElectronic):
     )
 
     # ? Check this once magnetic states are better covered in the schema. This will be probably under `ModelSystem`
-    # ? by checking the spins in `AtomsState` for the `AtomicCell`
-    # ! Check solid_dmft example by using magmom (atomic magnetic moments), and improve on AtomsState to include such moments
+    # ? by checking the spins in `AtomState` for the `AtomicCell`
+    # ! Check solid_dmft example by using magmom (atomic magnetic moments), and improve on AtomState to include such moments
     magnetic_state = Quantity(
         type=MEnum('paramagnetic', 'ferromagnetic', 'antiferromagnetic'),
         description="""
@@ -2544,8 +2544,8 @@ class ActiveSpace(ArchiveSection):
         type=MEnum('CAS', 'RAS'),
         description="""
         Partitioning scheme used for the active space:
-          - CAS: complete active space 
-          - RAS: restricted active space 
+          - CAS: complete active space
+          - RAS: restricted active space
         """,
     )
 

@@ -5,7 +5,7 @@ interface.positions = ...
 
 # Add particle states for both materials
 for symbol in material_A_symbols + material_B_symbols:
-    atom = AtomsState(chemical_symbol=symbol)
+    atom = AtomState(chemical_symbol=symbol)
     interface.particle_states.append(atom)
 
 # Define material A region as sub-system

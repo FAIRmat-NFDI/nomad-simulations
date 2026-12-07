@@ -36,7 +36,7 @@ ModelMethod
                             └── BasisSetComponent[1]
                             └── ...
                             └── BasisSetComponent[n]
-                                └──> AtomsState
+                                └──> AtomState
                                 └──> BaseModelMethod
 ```
 
