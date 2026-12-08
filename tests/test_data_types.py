@@ -23,6 +23,8 @@ from nomad_simulations.schema_packages.data_types import (
 
 # Test section class for serialization tests
 class TestSection(Section):
+    __test__ = False
+
     bounded_value = Quantity(
         type=m_float_bounded(dtype=float, bound=Bound('[0,1]')),
         description='A bounded float value',
@@ -36,6 +38,8 @@ class TestSection(Section):
 
 # Unit test section class for serialization tests
 class TestUnitSerializationSection(Section):
+    __test__ = False
+
     bounded_quantity = Quantity(
         type=m_float_bounded(dtype=float, bound=Bound('[0,10]')), unit='joule'
     )
