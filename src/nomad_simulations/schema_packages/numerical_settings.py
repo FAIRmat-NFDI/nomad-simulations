@@ -1060,7 +1060,7 @@ class KSpace(NumericalSettings):
                 representation_index=0 if model_system.representations else None,
                 logger=logger,
             )
-            return 2 * np.pi * ase_atoms.get_reciprocal_cell() / ureg.angstrom
+            return 2 * np.pi * ase_atoms.cell.reciprocal() / ureg.angstrom
         return None
 
     @log
