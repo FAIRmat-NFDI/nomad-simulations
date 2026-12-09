@@ -8,7 +8,7 @@ This script runs the entire documentation generation workflow:
 3. Convert Mermaid diagrams to PNG images (mermaid_to_png.py)
 
 Requirements:
-- Python 3.10+
+- Python 3.11+
 - Node.js/npm with npx (for Mermaid to PNG conversion)
 
 Usage:

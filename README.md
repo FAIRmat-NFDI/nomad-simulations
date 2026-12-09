@@ -29,7 +29,7 @@ pip install nomad-simulations
 
 ## Development
 
-If you want to develop locally, clone the project and create a virtual environment with Python 3.10 or newer:
+If you want to develop locally, clone the project and create a virtual environment with Python 3.11 or newer:
 ```sh
 git clone https://github.com/fairmat-nfdi/nomad-simulations.git
 cd nomad-simulations
