@@ -37,7 +37,7 @@ def make_kpoint_model_system(
         atoms.get_atomic_numbers().tolist(),
     )
 
-    def to_structure_tuple(representation_index):
+    def to_structure_tuple(representation_index, *, logger):
         assert representation_index == prim_index
         return structure
 

@@ -45,7 +45,6 @@ from nomad.units import ureg
 
 from nomad_simulations.schema_packages.data_types import strictly_positive_int
 from nomad_simulations.schema_packages.utils import log
-from nomad_simulations.schema_packages.utils.utils import DEFAULT_LOGGER
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -1717,6 +1716,7 @@ class ModelSystem(System, Representation):
         self._cache['symbols'] = symbols
         return symbols
 
+    @log
     def to_structure_tuple(
         self, representation_index: int | None = None
     ) -> tuple[list, list, list] | None:
@@ -1728,16 +1728,23 @@ class ModelSystem(System, Representation):
         when an index is given, otherwise from the top-level ``lattice_vectors``.
         Positions are the top-level Cartesian ``positions`` expressed in fractional
         coordinates of that cell. Returns ``None`` if the labels are not all valid
-        chemical symbols, or the cell or positions are missing.
+        chemical symbols, the cell or positions are missing, or conversion fails.
+
+        Args:
+            representation_index: Index of the alternative representation to use.
+            logger: Logger used for extraction and conversion diagnostics.
         """
-        atomic_numbers, positions, lattice_vectors, _ = self.extract_cartesian_structure(
-            representation_index=representation_index,
+        logger = self.to_structure_tuple.__annotations__['logger']
+        atomic_numbers, positions, lattice_vectors, _ = (
+            self.extract_cartesian_structure(
+                representation_index=representation_index,
+                logger=logger,
+            )
         )
         if atomic_numbers is None or positions is None or lattice_vectors is None:
             return None
-        scaled_positions = positions @ np.linalg.inv(lattice_vectors)
+        scaled_positions = positions @ np.linalg.inv(lattice_vectors)  # TODO not the most stable way
         return lattice_vectors.tolist(), scaled_positions.tolist(), atomic_numbers
-
 
     @log(default=(None, None, None, None))
     def extract_cartesian_structure(
@@ -1856,18 +1863,10 @@ class ModelSystem(System, Representation):
         labels = chemical_symbols if return_symbols else atomic_numbers
         return labels, positions, lattice_vectors, pbc
 
-
-
-
-
-
-
     @log
     def to_ase_atoms(
         self,
         representation_index: int | None = None,
-        *,
-        logger: 'BoundLogger' = DEFAULT_LOGGER,
     ) -> 'ase.Atoms | None':
         """
         Generate an ASE `Atoms` object from atomistic `ModelSystem` data.
@@ -1882,6 +1881,7 @@ class ModelSystem(System, Representation):
         Returns:
             An ASE ``Atoms`` object, or ``None`` if structure extraction fails.
         """
+        logger = self.to_ase_atoms.__annotations__['logger']
         chemical_symbols, positions, lattice_vectors, pbc = (
             self.extract_cartesian_structure(
                 representation_index=representation_index,
