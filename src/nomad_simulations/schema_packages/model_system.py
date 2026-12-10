@@ -1743,7 +1743,7 @@ class ModelSystem(System, Representation):
         )
         if atomic_numbers is None or positions is None or lattice_vectors is None:
             return None
-        scaled_positions = positions @ np.linalg.inv(lattice_vectors)  # TODO not the most stable way
+        scaled_positions = np.linalg.solve(lattice_vectors.T, positions.T).T
         return lattice_vectors.tolist(), scaled_positions.tolist(), atomic_numbers
 
     @log(default=(None, None, None, None))
