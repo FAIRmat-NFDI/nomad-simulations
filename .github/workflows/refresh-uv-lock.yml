@@ -37,7 +37,7 @@ jobs:
           uv lock --upgrade
         fi
     - name: Open or update the pull request
-      uses: peter-evans/create-pull-request@v7
+      uses: peter-evans/create-pull-request@v8
       with:
         # A pull request opened with the default token does not start the checks.
         token: ${{ secrets.LOCK_REFRESH_TOKEN || github.token }}
