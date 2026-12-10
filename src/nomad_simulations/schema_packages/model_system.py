@@ -1369,12 +1369,15 @@ class ModelSystem(System, Representation):
         description="""
         If the model system section is the one representative of the computational simulation.
         Defaults to False. A parser chooses the representative system by flagging it. If
-        none are flagged, the representative system defaults to the last system; if several
-        are, it is corrected to the last flagged one. `Simulation.normalize()` enforces
-        this. If set to True,
-        the `ModelSystem.normalize()` function is ran (otherwise, it is not).
+        none are flagged, a valid representative_system_index is honored, otherwise
+        the last stored system is selected with a warning. Multiple flags are
+        diagnosed, keeping the last flagged system.
+        Selection is prepared before model-system analysis and validated by
+        `Simulation.normalize()`. Only the selected root system undergoes full
+        structural analysis. Its identity and geometry must be available there;
+        the schema does not relocate data from other frames.
         """,
-    )  # TODO: remove, as main ModelSystem is now representative by default
+    )
 
     # ? Check later when implementing `Outputs` if this quantity needs to be extended
     time_step = Quantity(
@@ -1950,6 +1953,18 @@ class ModelSystem(System, Representation):
         - Perform structural analysis and classification
         """
 
+        # The metainfo walker visits children before Simulation.normalize().
+        # Prepare selection once, on entry to the first top-level system, so
+        # the selected system is analyzed during this same pass.
+        simulation = self.m_parent
+        if (
+            simulation is not None
+            and simulation is archive.data
+            and simulation.model_system
+            and self is simulation.model_system[0]
+        ):
+            simulation._validate_and_set_representative_system(logger=logger)
+        self._cache.clear()
         super().normalize(archive, logger)
 
         # Check and normalize periodic boundary conditions based on lattice vectors

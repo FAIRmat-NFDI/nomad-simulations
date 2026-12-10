@@ -198,6 +198,18 @@ This includes:
 
 These derived results depend on the structural data already present in the archive. For example, symmetry analysis depends on valid geometry, and chemical formulas depend on the available particle-state information.
 
+A producer may select any root frame as representative. Normalization uses one
+explicit `is_representative` flag; if several are set, it warns and keeps the last
+flagged frame. With no flags it honors a valid `representative_system_index`, or
+warns and selects the last saved frame. The stored index is nonnegative, and
+selection occurs before structural analysis on the first pass.
+
+The selected frame must contain the data needed for its analysis. Missing
+positions or particle identity produce warnings; mismatched identity/position
+counts produce an error. A hierarchy present only on another frame is also
+reported. The schema preserves the producer's selection and data placement;
+a hierarchy is not required for every simple atomic or crystalline system.
+
 See [Normalization](../../schema_development/normalize.md) for more details on the normalization system across NOMAD simulations schema.
 
 ## Quick Start Examples

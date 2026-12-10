@@ -262,74 +262,103 @@ class Simulation(BaseSimulation, Schema):
             Simulation.set_composition_formula(system_parent=child)
 
     @log
-    def _validate_and_set_representative_system(self) -> None:
-        """
-        Ensure exactly one representative `ModelSystem` exists in `self.model_system`,
-        and update `self.representative_system_index` to point to it.
+    def _validate_and_set_representative_system(self) -> bool:
+        """Select exactly one representative and report newly promoted selection.
 
         Behavior
         --------
-        - **Zero representatives:** Mark the *last* item in `self.model_system` as
-        representative and set `self.representative_system_index = -1`
-        (Python’s negative index for the last element).
-        - **Multiple representatives:** Log a warning, demote all, then keep the
-        *last* representative encountered. Store its (non-negative) index in
-        `self.representative_system_index`.
-        - **Exactly one representative:** Leave flags as is and set
-        `self.representative_system_index` to that item’s index.
+        - Empty systems: log an error and return False.
+        - One flag: honor it; warn if a supplied valid index disagrees.
+        - Multiple flags: warn and retain the last flagged system.
+        - No flags: honor a valid supplied index, including negative indexing;
+          otherwise warn and select the last saved system.
 
         Side Effects
         ------------
-        - Mutates `is_representative` on elements of `self.model_system`.
-        - Sets `self.representative_system_index`.
-        - Emits a warning if multiple representatives are found.
-
-        Requirements / Notes
-        --------------------
-        - Assumes `self.model_system` is **non-empty**. If it can be empty in your
-        context, guard against `IndexError` before calling or extend this method
-        to handle the empty case explicitly.
-        - In case of multiple or no representatives, the last one in the list is taken
-        since it is common that the list of model systems links to some serial workflow,
-        e.g., Geometry Optimization or Molecular Dynamics.
-        - Runs in O(n) over the number of systems.
+        Sets one ``is_representative`` flag and canonicalizes
+        ``representative_system_index`` to a nonnegative archive index.
+        Logs invalid indices and ambiguous or conflicting selections.
 
         Returns
         -------
-        None
-        """
-        # TODO consider adding programmatic enforcement of model_system natural ordering
-        logger = self._validate_and_set_representative_system.__annotations__['logger']
+        bool
+            True only if the selected system was not previously flagged.
+            Parent-level normalization uses this signal to analyze a newly
+            promoted representative when early selection has not run.
 
+        Notes
+        -----
+        Every producer may choose a representative at any index. Selection
+        does not reorder systems, infer identity, or relocate hierarchy data.
+        Ordinary traversal prepares selection before structural analysis and
+        downstream consumers. The method runs in O(n) over saved systems.
+        """
+        logger = self._validate_and_set_representative_system.__annotations__['logger']
         if not self.model_system:
             logger.error('No system information reported.')
-            return
-
-        # indices of representative systems
-        rep_idx = [i for i, ms in enumerate(self.model_system) if ms.is_representative]
-
-        if len(rep_idx) == 0:
-            self.model_system[-1].is_representative = True
-            self.representative_system_index = -1
-
-            # - Singleton: store concrete index 0
-            # - Multi-system: keep sentinel -1 ("last element")
-            if len(self.model_system) == 1:
-                self.representative_system_index = 0
-            else:
-                self.representative_system_index = -1
-
-        elif len(rep_idx) > 1:
+            return False
+        flagged = [
+            i for i, system in enumerate(self.model_system) if system.is_representative
+        ]
+        previous = self.representative_system_index
+        selected = None
+        if previous is not None and -len(self.model_system) <= previous < len(
+            self.model_system
+        ):
+            selected = int(previous) % len(self.model_system)
+        elif previous is not None:
+            logger.warning('Representative system index is outside the saved systems.')
+        if len(flagged) == 1:
+            if selected is not None and selected != flagged[0]:
+                logger.warning(
+                    'Representative index disagrees with the selected system; using its flag.'
+                )
+            selected = flagged[0]
+        elif len(flagged) > 1:
             logger.warning(
-                'Multiple representative systems found, one allowed.'
-                ' Will use the last `ModelSystem` found.'
+                'Multiple representative systems found, one allowed. Keeping one selected system.'
             )
-            for idx in rep_idx:
-                self.model_system[idx].is_representative = False
-            self.model_system[rep_idx[-1]].is_representative = True
-            self.representative_system_index = rep_idx[-1]
-        else:  ## len(rep_idx) == 1
-            self.representative_system_index = rep_idx[0]
+            selected = flagged[-1]
+        elif selected is None:
+            logger.warning(
+                'No representative system selected; using the last saved system.'
+            )
+            selected = len(self.model_system) - 1
+        promoted = not self.model_system[selected].is_representative
+        for i, system in enumerate(self.model_system):
+            system.is_representative = i == selected
+        self.representative_system_index = selected
+        return promoted
+
+    def _validate_representative_components(self, logger: 'BoundLogger') -> None:
+        """Report incomplete selected data without copying it from another frame."""
+        if not self.model_system:
+            return
+        representative = self.model_system[self.representative_system_index]
+        if representative.positions is None:
+            logger.warning(
+                'Representative system has no positions; structural analysis may be unavailable.'
+            )
+        if not representative.particle_states and representative.positions is not None:
+            logger.warning(
+                'Representative system is missing particle identity; particle-dependent analysis is unavailable.'
+            )
+        if (
+            representative.particle_states
+            and representative.positions is not None
+            and len(representative.particle_states) != len(representative.positions)
+        ):
+            logger.error(
+                'Representative particle identity count does not match positions.'
+            )
+        if not representative.sub_systems and any(
+            system.sub_systems
+            for system in self.model_system
+            if system is not representative
+        ):
+            logger.warning(
+                'Representative system is missing a hierarchy provided on another frame.'
+            )
 
     # TODO enumerate normalization steps relevant to rep system in docstring
     def normalize(self, archive: 'EntryArchive', logger: 'BoundLogger') -> None:
@@ -348,7 +377,14 @@ class Simulation(BaseSimulation, Schema):
         super(Schema, self).normalize(archive, logger)
 
         # Validate that there is exactly one representative system and set the index
-        self._validate_and_set_representative_system()
+        if self._validate_and_set_representative_system(logger=logger):
+            # A representative promoted by a direct/late parent call
+            # still needs analysis. Ordinary recursive normalization prepares
+            # selection early, so this does not repeat that analysis.
+            self.model_system[self.representative_system_index].normalize(
+                archive, logger
+            )
+        self._validate_representative_components(logger)
 
         # Setting up the `branch_depth` in the parent-child tree
         for system_parent in self.model_system:
