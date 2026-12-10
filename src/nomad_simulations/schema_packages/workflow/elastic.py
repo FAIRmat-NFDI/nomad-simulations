@@ -14,7 +14,12 @@ from structlog.stdlib import BoundLogger
 from nomad_simulations.schema_packages.general import Program
 from nomad_simulations.schema_packages.utils import log
 
-from .general import INCORRECT_N_TASKS, SimulationWorkflow, SimulationWorkflowMethod
+from .general import (
+    INCORRECT_N_TASKS,
+    SimulationWorkflow,
+    SimulationWorkflowMethod,
+    copy_links,
+)
 from .thermodynamics import ThermodynamicsResults
 
 m_package = SchemaPackage()
@@ -417,7 +422,7 @@ class Elastic(SimulationWorkflow):
         for n, task in enumerate(self.tasks[:-1]):
             if not task.name:
                 task.name = f'Deformation calculation for supercell {n}'
-            task.inputs.extend([inp for inp in self.inputs if inp not in task.inputs])
+            task.inputs.extend(copy_links(self.inputs, task.inputs))
 
         # assign outputs of deformation calculation as input to elastic task
         self.tasks[-1].inputs = [
@@ -429,9 +434,7 @@ class Elastic(SimulationWorkflow):
         ]
 
         # add elastic task oututs to outputs
-        self.outputs.extend(
-            [out for out in self.tasks[-1].outputs if out not in self.outputs]
-        )
+        self.outputs.extend(copy_links(self.tasks[-1].outputs, self.outputs))
 
         if not self.tasks[-1].name:
             self.tasks[-1].name = 'Elastic calculation'
