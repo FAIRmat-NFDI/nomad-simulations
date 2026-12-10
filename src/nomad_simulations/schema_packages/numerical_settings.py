@@ -432,7 +432,9 @@ class KSpaceFunctionalities:
                 continue
             # `(cell, scaled_positions, numbers)` straight from the schema, in the
             # format SeeKpath and spglib consume (no ASE round-trip).
-            structure = model_system.to_structure_tuple(representation_index=prim_index)
+            structure = model_system.to_structure_tuple(
+                representation_index=prim_index, logger=logger
+            )
             if structure is None:
                 logger.warning(
                     'Could not build the structure tuple for SeeKpath from the `ModelSystem`.'
@@ -1050,17 +1052,20 @@ class KSpace(NumericalSettings):
                 logger.warning('`ModelSystem.type` is not describing a bulk system.')
                 continue
 
-            atomic_cell = model_system.representations
-            if atomic_cell is None:
+            representations = model_system.representations
+            if representations is None:
                 logger.warning('`ModelSystem.representations` was not found.')
                 continue
 
-            # Set the `reciprocal_lattice_vectors` using ASE
-            ase_atoms = model_system.to_ase_atoms(
-                representation_index=0 if model_system.representations else None,
+            _, _, lattice_vectors, _ = model_system.extract_cartesian_structure(
+                representation_index=0 if representations else None,
                 logger=logger,
             )
-            return 2 * np.pi * ase_atoms.cell.reciprocal() / ureg.angstrom
+            if lattice_vectors is None:
+                continue
+
+            return 2 * np.pi * np.linalg.pinv(lattice_vectors).T / ureg.angstrom
+
         return None
 
     @log
