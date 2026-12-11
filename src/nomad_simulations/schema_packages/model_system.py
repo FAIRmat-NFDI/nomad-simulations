@@ -896,9 +896,9 @@ class GlobalCrystalSymmetry(GlobalSymmetry):
         symmetry_analyzer: 'SymmetryAnalyzer',
         cell_type: str,
         logger: 'BoundLogger',
-    ) -> 'Representation | None':
+    ) -> 'AlternativeRepresentation | None':
         """
-        Resolves the `Representation` section from the `SymmetryAnalyzer` object and the cell_type
+        Resolves the `AlternativeRepresentation` section from the `SymmetryAnalyzer` object and the cell_type
         (primitive or conventional).
 
         Args:
@@ -907,8 +907,7 @@ class GlobalCrystalSymmetry(GlobalSymmetry):
             logger (BoundLogger): The logger to log messages.
 
         Returns:
-            (Optional[Representation]): The resolved `Representation` section or None if the cell_type
-            is not recognized.
+            The resolved `AlternativeRepresentation` section or None if the cell could not be resolved.
         """
         # Self-computed here rather than threaded in: MatID's per-instance memoization makes
         # recomputation across cells cheap (see `_conventional_multiplicity_map`).
@@ -942,7 +941,7 @@ class GlobalCrystalSymmetry(GlobalSymmetry):
         cell = system.get_cell()
 
         # Create the representation with geometry
-        cell_section = Representation()
+        cell_section = AlternativeRepresentation()
         if cell_type is not None:
             cell_section.name = cell_type
         cell_section.lattice_vectors = cell * ureg.angstrom
@@ -982,11 +981,11 @@ class GlobalCrystalSymmetry(GlobalSymmetry):
 
     def resolve_bulk_symmetry(
         self, model_system: 'ModelSystem', logger: 'BoundLogger'
-    ) -> 'tuple[Representation | None, Representation | None]':
+    ) -> 'tuple[AlternativeRepresentation | None, AlternativeRepresentation | None]':
         """
         Resolves the symmetry of the material being simulated using MatID and the
         originally parsed data under ModelSystem. It generates two other
-        `Representation` sections (the primitive and standardized cells), as well as populating
+        `AlternativeRepresentation` sections (the primitive and standardized cells), as well as populating
         the `Symmetry` section and updating the ModelSystem with Wyckoff and equivalent atoms data.
 
         Args:
@@ -994,7 +993,7 @@ class GlobalCrystalSymmetry(GlobalSymmetry):
             uses in MatID.SymmetryAnalyzer().
             logger (BoundLogger): The logger to log messages.
         Returns:
-            primitive_cell, conventional_cell (tuple[Optional[Representation], Optional[Representation]]): The primitive and standardized `Representation` sections.
+            The primitive and standardized `AlternativeRepresentation` sections, if resolved.
         """
         symmetry = {}
         try:

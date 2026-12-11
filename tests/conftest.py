@@ -14,7 +14,10 @@ from structlog.testing import LogCapture
 
 from nomad_simulations.schema_packages.general import Simulation
 from nomad_simulations.schema_packages.model_method import ModelMethod
-from nomad_simulations.schema_packages.model_system import ModelSystem, Representation
+from nomad_simulations.schema_packages.model_system import (
+    AlternativeRepresentation,
+    ModelSystem,
+)
 from nomad_simulations.schema_packages.numerical_settings import (
     KLinePath as KLinePathSettings,
 )
@@ -42,9 +45,6 @@ from nomad_simulations.schema_packages.variables import Energy2 as Energy
 from nomad_simulations.schema_packages.variables import KLinePath
 
 from . import logger
-
-# Backwards-compatible alias for tests still using AtomicCell typing.
-AtomicCell = Representation
 
 if os.getenv('_PYTEST_RAISE', '0') != '0':
 
@@ -120,7 +120,9 @@ def generate_model_system(
 
     # Only append representation if we have at least one parameter
     if representation_kwargs:
-        model_system.representations.append(Representation(**representation_kwargs))
+        model_system.representations.append(
+            AlternativeRepresentation(**representation_kwargs)
+        )
 
     # Add atoms_state to the model_system using ElectronicState with basis_orbitals
     if chemical_symbols is not None and orbitals_symbols is not None:
@@ -165,26 +167,6 @@ def generate_model_system(
         for state in atoms_state:
             model_system.particle_states.append(state)
     return model_system
-
-
-def generate_atomic_cell(
-    lattice_vectors: list[list[float]] = [[1, 0, 0], [0, 1, 0], [0, 0, 1]],
-    periodic_boundary_conditions: list[bool] = [False, False, False],
-    chemical_symbols: list[str] = ['H', 'H', 'O'],
-    atomic_numbers: list[int] = [1, 1, 8],
-) -> AtomicCell:
-    """
-    Generate an `AtomicCell` section with the given parameters.
-    """
-
-    # Define the atomic cell solely with cell properties; positions are handled by ModelSystem.
-    atomic_cell = AtomicCell(periodic_boundary_conditions=periodic_boundary_conditions)
-    if lattice_vectors:
-        atomic_cell.lattice_vectors = np.array(lattice_vectors) * ureg('angstrom')
-    # Removed assignment of positions to atomic_cell as of nomad-simulations>=0.4.
-    # Also, the atoms_state information is now part of ModelSystem (particle_states) instead.
-
-    return atomic_cell
 
 
 def generate_simulation_electronic_dos(

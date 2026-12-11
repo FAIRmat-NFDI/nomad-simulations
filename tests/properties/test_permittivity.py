@@ -126,10 +126,16 @@ class TestPermittivity:
         absorption_spectra = permittivity.extract_absorption_spectra(logger)
         if absorption_spectra is not None:
             assert len(absorption_spectra) == 3
+            grid = permittivity.frequencies
+            assert grid.m_parent is permittivity
+            for spectrum in absorption_spectra:
+                assert spectrum.frequencies.m_parent is spectrum
+                np.testing.assert_array_equal(
+                    spectrum.frequencies.points.magnitude, grid.points.magnitude
+                )
+                assert len(spectrum.value) == len(grid.points)
             spectrum = absorption_spectra[1]
             assert spectrum.axis == 'yy'
-            if spectrum.frequencies is not None:
-                assert len(spectrum.value) == len(permittivity.frequencies.points)
             assert np.allclose(spectrum.value, result)
         else:
             assert absorption_spectra == result
