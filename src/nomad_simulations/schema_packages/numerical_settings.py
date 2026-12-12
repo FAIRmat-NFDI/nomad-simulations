@@ -577,6 +577,7 @@ class KMesh(Mesh):
         Returns:
             (tuple[np.ndarray | None, np.ndarray | None]): The resolved `points` and `offset` of the `KMesh`.
         """
+
         def mesh_points(size: list[int]) -> np.ndarray:
             return np.indices(size).transpose((1, 2, 3, 0)).reshape((-1, 3))
 
@@ -584,7 +585,7 @@ class KMesh(Mesh):
             # (2n - N - 1) / 2N for n = 1, ..., N
             points = mesh_points(size)
             points = (points + 0.5) / np.asarray(size) - 0.5
-            offset = np.zeros(3)  # FIXME
+            offset = np.array([0.0 if s % 2 else 0.5 / s for s in size])
             return points, offset
 
         def gamma_centered(size: list[int]) -> tuple[np.ndarray, np.ndarray]:
