@@ -75,6 +75,51 @@ class TestModelSystem:
       - sub-system logic (branch_depth, composition_formula, etc.)
     """
 
+    @pytest.mark.parametrize(
+        'representation_index, expected_cell, expected_scaled_positions',
+        [
+            (
+                None,
+                [[4, 0, 0], [0, 8, 0], [0, 0, 4]],
+                [[0.375, 0.25, 0.25], [0.125, 0.25, 0.75]],
+            ),
+            (
+                1,
+                [[2, 0, 0], [1, 4, 0], [0, 0, 4]],
+                [[0.5, 0.5, 0.25], [0, 0.5, 0.75]],
+            ),
+        ],
+        ids=['original-cell', 'second-representation'],
+    )
+    def test_to_structure_tuple(
+        self, representation_index, expected_cell, expected_scaled_positions
+    ):
+        system = ModelSystem(
+            positions=np.array([[1.5, 2, 1], [0.5, 2, 3]]) * ureg.angstrom,
+            lattice_vectors=np.diag([4, 8, 4]) * ureg.angstrom,
+            particle_states=[
+                AtomState(chemical_symbol='Cl'),
+                AtomState(chemical_symbol='Na'),
+            ],
+            representations=[
+                Representation(lattice_vectors=np.eye(3) * ureg.angstrom),
+                Representation(
+                    lattice_vectors=np.array([[2, 0, 0], [1, 4, 0], [0, 0, 4]])
+                    * ureg.angstrom
+                ),
+            ],
+        )
+
+        structure = system.to_structure_tuple(
+            representation_index=representation_index, logger=logger
+        )
+
+        assert structure is not None
+        cell, scaled_positions, atomic_numbers = structure
+        np.testing.assert_allclose(cell, expected_cell)
+        np.testing.assert_allclose(scaled_positions, expected_scaled_positions)
+        assert atomic_numbers == [17, 11]
+
     def test_to_ase_atoms(self):
         """
         Verify that a ModelSystem with positions, lattice vectors, and valid AtomState

@@ -5,7 +5,6 @@ import numpy as np
 import pint
 import seekpath
 import spglib
-from ase.dft.kpoints import get_monkhorst_pack_size_and_offset, monkhorst_pack
 from nomad.config import config
 from nomad.datamodel.data import ArchiveSection
 from nomad.metainfo import JSON, MEnum, Quantity, Section, SectionProxy, SubSection
@@ -432,7 +431,9 @@ class KSpaceFunctionalities:
                 continue
             # `(cell, scaled_positions, numbers)` straight from the schema, in the
             # format SeeKpath and spglib consume (no ASE round-trip).
-            structure = model_system.to_structure_tuple(representation_index=prim_index)
+            structure = model_system.to_structure_tuple(
+                representation_index=prim_index, logger=logger
+            )
             if structure is None:
                 logger.warning(
                     'Could not build the structure tuple for SeeKpath from the `ModelSystem`.'
@@ -576,29 +577,37 @@ class KMesh(Mesh):
         Returns:
             (tuple[np.ndarray | None, np.ndarray | None]): The resolved `points` and `offset` of the `KMesh`.
         """
+
+        def mesh_points(size: list[int]) -> np.ndarray:
+            return np.indices(size).transpose((1, 2, 3, 0)).reshape((-1, 3))
+
+        def monkhorst_pack(size: list[int]) -> tuple[np.ndarray, np.ndarray]:
+            # (2n - N - 1) / 2N for n = 1, ..., N
+            points = mesh_points(size)
+            points = (points + 0.5) / np.asarray(size) - 0.5
+            offset = np.array([0.0 if s % 2 else 0.5 / s for s in size])
+            return points, offset
+
+        def gamma_centered(size: list[int]) -> tuple[np.ndarray, np.ndarray]:
+            points = mesh_points(size) / np.asarray(size)
+            return points, np.zeros(3)
+
         if self.grid is None:
             logger.warning('Could not find `KMesh.grid`.')
             return None, None
 
-        points = None
-        offset = None
-        if self.center == 'Gamma-centered':  # ! fix this (@ndaelman-hu)
-            grid_space = [np.linspace(0, 1, n) for n in self.grid]
-            points_meshgrid = np.meshgrid(*grid_space, indexing='ij')
-            points = np.column_stack([grid.ravel() for grid in points_meshgrid])
-            offset = np.array([0, 0, 0])
+        # not sure if we are supporting < 3D TODO
+        if len(self.grid) < 3 or any(self.grid <= 0):
+            logger.warning(
+                f'Could not resolve `KMesh.points` and `KMesh.offset` from `KMesh.grid` with illegal size {list(self.grid)}.'
+            )
+            return None, None
+
+        if self.center == 'Gamma-centered':
+            return gamma_centered(self.grid)
         elif self.center == 'Monkhorst-Pack':
-            try:
-                points_array = monkhorst_pack(size=self.grid)
-                points = points_array
-                offset = get_monkhorst_pack_size_and_offset(kpts=points_array)[-1]
-            except ValueError:
-                logger.warning(
-                    'Could not resolve `KMesh.points` and `KMesh.offset` from `KMesh.grid`. ASE `monkhorst_pack` failed.'
-                )
-                # this is a quick workaround: k_mesh.grid should be symmetry reduced
-                return None, None
-        return points, offset
+            return monkhorst_pack(self.grid)
+        return None, None
 
     def get_k_line_density(
         self, reciprocal_lattice_vectors: pint.Quantity | None, logger: 'BoundLogger'
@@ -1050,17 +1059,20 @@ class KSpace(NumericalSettings):
                 logger.warning('`ModelSystem.type` is not describing a bulk system.')
                 continue
 
-            atomic_cell = model_system.representations
-            if atomic_cell is None:
+            representations = model_system.representations
+            if representations is None:
                 logger.warning('`ModelSystem.representations` was not found.')
                 continue
 
-            # Set the `reciprocal_lattice_vectors` using ASE
-            ase_atoms = model_system.to_ase_atoms(
-                representation_index=0 if model_system.representations else None,
+            _, _, lattice_vectors, _ = model_system.extract_cartesian_structure(
+                representation_index=0 if representations else None,
                 logger=logger,
             )
-            return 2 * np.pi * ase_atoms.get_reciprocal_cell() / ureg.angstrom
+            if lattice_vectors is None:
+                continue
+
+            return 2 * np.pi * np.linalg.pinv(lattice_vectors).T / ureg.angstrom
+
         return None
 
     @log

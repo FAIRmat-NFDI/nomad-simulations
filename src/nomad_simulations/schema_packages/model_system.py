@@ -1716,16 +1716,7 @@ class ModelSystem(System, Representation):
         self._cache['symbols'] = symbols
         return symbols
 
-    def _all_labels_are_elements(self, labels: list[str]) -> bool:
-        """True if every label is a valid element symbol."""
-        if not labels:
-            return False
-        try:
-            symbols2numbers(labels)
-            return True
-        except KeyError:
-            return False
-
+    @log
     def to_structure_tuple(
         self, representation_index: int | None = None
     ) -> tuple[list, list, list] | None:
@@ -1737,28 +1728,31 @@ class ModelSystem(System, Representation):
         when an index is given, otherwise from the top-level ``lattice_vectors``.
         Positions are the top-level Cartesian ``positions`` expressed in fractional
         coordinates of that cell. Returns ``None`` if the labels are not all valid
-        chemical symbols, or the cell or positions are missing.
-        """
-        symbols = self.get_symbols()
-        if not self._all_labels_are_elements(symbols):
-            return None
-        if representation_index is None:
-            lattice_vectors = self.lattice_vectors
-        else:
-            lattice_vectors = self.representations[representation_index].lattice_vectors
-        if lattice_vectors is None or self.positions is None:
-            return None
-        cell = np.asarray(lattice_vectors.to('angstrom').magnitude)
-        cartesian = self.positions.to('angstrom').magnitude
-        scaled_positions = cartesian @ np.linalg.inv(cell)
-        return cell.tolist(), scaled_positions.tolist(), list(symbols2numbers(symbols))
+        chemical symbols, the cell or positions are missing, or conversion fails.
 
-    @log
-    def to_ase_atoms(
-        self, representation_index: int | None = None
-    ) -> 'ase.Atoms | None':
+        Args:
+            representation_index: Index of the alternative representation to use.
+            logger: Logger used for extraction and conversion diagnostics.
         """
-        Generate an ASE `Atoms` object from atomistic `ModelSystem` data.
+        logger = self.to_structure_tuple.__annotations__['logger']
+        atomic_numbers, positions, lattice_vectors, _ = (
+            self.extract_cartesian_structure(
+                representation_index=representation_index,
+                logger=logger,
+            )
+        )
+        if atomic_numbers is None or positions is None or lattice_vectors is None:
+            return None
+        scaled_positions = np.linalg.solve(lattice_vectors.T, positions.T).T
+        return lattice_vectors.tolist(), scaled_positions.tolist(), atomic_numbers
+
+    @log(default=(None, None, None, None))
+    def extract_cartesian_structure(
+        self,
+        representation_index: int | None = None,
+        return_symbols: bool = False,
+    ) -> tuple[list, list, list, list] | tuple[None, None, None, None]:
+        """Extract structural information for ASE (to_ase_atoms), spglib, and SeeKpath.
 
         Args:
             representation_index: Index of the alternative representation to use for cell geometry.
@@ -1767,10 +1761,21 @@ class ModelSystem(System, Representation):
                                  - int: Uses the alternative representation at ModelSystem.representations[index]
                                    This allows conversion of primitive cells, conventional cells, or other
                                    geometric views to ASE format while keeping the same atomic positions.
+            return_symbols: Return chemical symbols when true (default) and atomic numbers otherwise.
+            logger: Logger used when extracting the structure.
 
         This method is intentionally atom-specific. It requires resolved particle labels
         to be valid chemical symbols and is therefore only suitable for `AtomState`-based
         systems.
+
+        Returns:
+            The tuple ``(labels, positions, lattice_vectors, pbc)``, where labels
+            are chemical symbols or atomic numbers according to ``return_symbols``.
+            Positions and lattice vectors are expressed in angstroms.
+            Missing or empty lattice vectors are returned as ``None``.
+            Missing or empty periodic boundary conditions default to ``[False, False, False]``.
+            Missing or invalid chemical symbols, missing positions, and extraction
+            exceptions are logged and return ``(None, None, None, None)`` by default.
 
         Uses:
           - particle_states to obtain chemical symbols for ASE conversion; all resolved
@@ -1779,34 +1784,46 @@ class ModelSystem(System, Representation):
           - periodic boundary conditions and lattice vectors from either ModelSystem directly (if representation_index=None)
             or from the specified alternative representation (if representation_index is an integer)
         """
-        logger = self.to_ase_atoms.__annotations__['logger']
+        DEFAULT_PBC = [False, False, False]
+        RETURN_NONE = (None, None, None, None)
+
+        logger = self.extract_cartesian_structure.__annotations__['logger']
+
+        # symbols
         chemical_symbols = self.get_symbols()
         if not chemical_symbols:
-            logger.error('Cannot generate ASE Atoms without chemical symbols.')
-            return None
-        if not self._all_labels_are_elements(chemical_symbols):
+            logger.error('Cannot extract structure without chemical symbols.')
+            return RETURN_NONE
+        try:
+            atomic_numbers = symbols2numbers(chemical_symbols)
+        except KeyError:
             logger.error(
-                'Cannot generate ASE Atoms: resolved labels are not all valid chemical symbols.'
+                'Cannot extract structure: resolved labels are not all valid chemical symbols.'
             )
-            return None
+            return RETURN_NONE
 
-        ase_atoms = ase.Atoms(symbols=chemical_symbols)
+        # Check that positions have been set on the ModelSystem
+        if self.positions is None:
+            logger.error('ModelSystem.positions is not defined.')
+            return RETURN_NONE
+        else:
+            positions = self.positions.to('angstrom').magnitude
 
-        # Determine cell information source based on representation_index
+        # lattice vectors and PBC
         if representation_index is None:
             logger.info(
                 'Using original ModelSystem data (no representation specified).'
             )
-            # Use original ModelSystem's lattice vectors and PBC
             if self.periodic_boundary_conditions is not None:
-                ase_atoms.set_pbc(self.periodic_boundary_conditions)
+                pbc = self.periodic_boundary_conditions
             else:
-                ase_atoms.set_pbc([False, False, False])
+                pbc = DEFAULT_PBC
 
             if self.lattice_vectors is not None:
-                ase_atoms.set_cell(self.lattice_vectors.to('angstrom').magnitude)
+                lattice_vectors = self.lattice_vectors.to('angstrom').magnitude
             else:
                 logger.info('No lattice_vectors found in original ModelSystem data.')
+                lattice_vectors = None
         else:
             # Use specified representation
             if not self.representations:
@@ -1822,29 +1839,63 @@ class ModelSystem(System, Representation):
 
             if cell_section.periodic_boundary_conditions is None:
                 logger.info(
-                    f'Representation[{representation_index}] periodic_boundary_conditions not found; using default [False, False, False].'
+                    f'Representation[{representation_index}] periodic_boundary_conditions not found; using default {DEFAULT_PBC}.'
                 )
-                pbc = [False, False, False]
+                pbc = DEFAULT_PBC
             else:
                 pbc = cell_section.periodic_boundary_conditions
-            ase_atoms.set_pbc(pbc=pbc)
 
             if cell_section.lattice_vectors is not None:
-                ase_atoms.set_cell(
-                    cell_section.lattice_vectors.to('angstrom').magnitude
-                )
+                lattice_vectors = cell_section.lattice_vectors.to('angstrom').magnitude
             else:
                 logger.info(
                     'No lattice_vectors found in representations.',
                     representation_index=representation_index,
                 )
+                lattice_vectors = None
 
-        # Check that positions have been set on the ModelSystem
-        if self.positions is None:
-            logger.error('ModelSystem.positions is not defined.')
+        # Metainfo can store unset geometry as empty arrays.
+        if len(pbc) == 0:
+            pbc = DEFAULT_PBC
+        if lattice_vectors is not None and lattice_vectors.size == 0:
+            lattice_vectors = None
+
+        labels = chemical_symbols if return_symbols else atomic_numbers
+        return labels, positions, lattice_vectors, pbc
+
+    @log
+    def to_ase_atoms(
+        self,
+        representation_index: int | None = None,
+    ) -> 'ase.Atoms | None':
+        """
+        Generate an ASE `Atoms` object from atomistic `ModelSystem` data.
+
+        Uses ``extract_cartesian_structure()`` to obtain the geometry and symbols.
+        See its docstrings for details on the fields used.
+
+        Args:
+            representation_index: Index of the alternative representation to use for cell geometry.
+            logger: Logger used when extracting the structure.
+
+        Returns:
+            An ASE ``Atoms`` object, or ``None`` if structure extraction fails.
+        """
+        logger = self.to_ase_atoms.__annotations__['logger']
+        chemical_symbols, positions, lattice_vectors, pbc = (
+            self.extract_cartesian_structure(
+                representation_index=representation_index,
+                return_symbols=True,
+                logger=logger,
+            )
+        )
+        if chemical_symbols is None or positions is None:
             return None
-        else:
-            ase_atoms.set_positions(self.positions.to('angstrom').magnitude)
+        ase_atoms = ase.Atoms(symbols=chemical_symbols)
+        ase_atoms.set_pbc(pbc=pbc)
+        if lattice_vectors is not None:
+            ase_atoms.set_cell(lattice_vectors)
+        ase_atoms.set_positions(positions)
         return ase_atoms
 
     def resolve_system_type_and_dimensionality(
