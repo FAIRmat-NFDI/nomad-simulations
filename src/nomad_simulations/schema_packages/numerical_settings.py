@@ -589,10 +589,7 @@ class KMesh(Mesh):
             return points, offset
 
         def gamma_centered(size: list[int]) -> tuple[np.ndarray, np.ndarray]:
-            # ! fix this (@ndaelman-hu) FIXME
-            grid_space = [np.linspace(0, 1, n) for n in self.grid]
-            points_meshgrid = np.meshgrid(*grid_space, indexing='ij')
-            points = np.column_stack([grid.ravel() for grid in points_meshgrid])
+            points = mesh_points(size) / np.asarray(size)
             return points, np.zeros(3)
 
         if self.grid is None:
