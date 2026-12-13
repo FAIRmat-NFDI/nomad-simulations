@@ -35,6 +35,6 @@ class TestElastic:
         for n, task in enumerate(workflow.tasks[:-1]):
             assert task.name == f'Deformation calculation for supercell {n}'
             assert workflow.method in [inp.section for inp in task.inputs]
-            assert workflow.inputs[0] in task.inputs
+            assert workflow.inputs[0].section in [inp.section for inp in task.inputs]
         assert workflow.tasks[-1].name == 'Elastic calculation'
         assert archive.data.outputs[0] in [out.section for out in workflow.outputs]

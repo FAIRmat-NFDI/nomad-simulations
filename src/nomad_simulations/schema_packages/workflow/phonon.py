@@ -24,6 +24,7 @@ from .general import (
     SimulationWorkflowMethod,
     SimulationWorkflowResults,
     WorkflowConvergenceTarget,
+    copy_links,
 )
 
 
@@ -248,7 +249,7 @@ class Phonon(SimulationWorkflow):
         for n, task in enumerate(self.tasks[:-1]):
             if not task.name:
                 task.name = f'Force calculation for supercell {n}'
-            task.inputs.extend([inp for inp in self.inputs if inp not in task.inputs])
+            task.inputs.extend(copy_links(self.inputs, task.inputs))
 
         # assign outputs of force calculation as input to phonon task
         self.tasks[-1].inputs = [
@@ -260,9 +261,7 @@ class Phonon(SimulationWorkflow):
         ]
 
         # add phonon task oututs to outputs
-        self.outputs.extend(
-            [out for out in self.tasks[-1].outputs if out not in self.outputs]
-        )
+        self.outputs.extend(copy_links(self.tasks[-1].outputs, self.outputs))
 
         if not self.tasks[-1].name:
             self.tasks[-1].name = 'Phonon calculation'

@@ -9,6 +9,7 @@ from .general import (
     SimulationWorkflow,
     SimulationWorkflowMethod,
     SimulationWorkflowResults,
+    copy_links,
 )
 
 m_package = SchemaPackage()
@@ -82,14 +83,10 @@ class SinglePoint(SimulationWorkflow):
         self.tasks[0].name = self._task_label
 
         # add inputs to calculation inputs
-        self.tasks[0].inputs.extend(
-            [inp for inp in self.inputs if inp not in self.tasks[0].inputs]
-        )
+        self.tasks[0].inputs.extend(copy_links(self.inputs, self.tasks[0].inputs))
 
         # add outputs of calculation to outputs
-        self.outputs.extend(
-            [out for out in self.tasks[0].outputs if out not in self.outputs]
-        )
+        self.outputs.extend(copy_links(self.tasks[0].outputs, self.outputs))
 
 
 m_package.__init_metainfo__()

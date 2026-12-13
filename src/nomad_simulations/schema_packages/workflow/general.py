@@ -23,6 +23,28 @@ from nomad_simulations.schema_packages.workflow.trajectory import (
 # TODO make this a function to check required number of tasks
 INCORRECT_N_TASKS = 'Incorrect number of tasks found.'
 
+
+def copy_links(links: list[Link], existing: list[Link]) -> list[Link]:
+    """
+    Copy the links whose target section is not yet referenced in `existing`.
+
+    A subsection instance has a single parent, so appending the same `Link` to a
+    second subsection list re-parents it, and it is then indexed under one path
+    only (e.g. in `metadata.quantities`). Each list therefore gets its own `Link`.
+
+    Returns:
+        New `Link` instances with the same `name` and `section`, one per link in
+        `links` whose `section` does not occur in `existing`; an empty list when
+        all targets are already present.
+    """
+    present = [link.section for link in existing]
+    return [
+        Link(name=link.name, section=link.section)
+        for link in links
+        if link.section not in present
+    ]
+
+
 m_package = SchemaPackage()
 
 
@@ -1037,12 +1059,10 @@ class SerialWorkflow(SimulationWorkflow):
                     )
                 ]
 
-            task.inputs.extend([inp for inp in inputs if inp not in task.inputs])
+            task.inputs.extend(copy_links(inputs, task.inputs))
 
         # add outputs of last task to outputs
-        self.outputs.extend(
-            [out for out in self.tasks[-1].outputs if out not in self.outputs]
-        )
+        self.outputs.extend(copy_links(self.tasks[-1].outputs, self.outputs))
 
 
 class ParallelWorkflow(SimulationWorkflow):
@@ -1060,12 +1080,10 @@ class ParallelWorkflow(SimulationWorkflow):
         for task in self.tasks:
             if not task.inputs:
                 # link inputs to all tasks
-                task.inputs.extend(self.inputs)
+                task.inputs.extend(copy_links(self.inputs, task.inputs))
 
                 # link tasks outputs to outputs
-                self.outputs.extend(
-                    [out for out in task.outputs if out not in self.outputs]
-                )
+                self.outputs.extend(copy_links(task.outputs, self.outputs))
 
 
 # TODO @all: Does this belong here?
