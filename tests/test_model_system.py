@@ -121,6 +121,115 @@ class TestModelSystem:
         np.testing.assert_allclose(scaled_positions, expected_scaled_positions)
         assert atomic_numbers == [17, 11]
 
+    @pytest.mark.parametrize(
+        'system_overrides, options, expected_labels, expected_cell_size, expected_pbc',
+        [
+            pytest.param({}, {}, [11], 4, [True, True, True], id='own-cell'),
+            pytest.param(
+                {},
+                {'return_symbols': True},
+                ['Na'],
+                4,
+                [True, True, True],
+                id='symbols',
+            ),
+            pytest.param(
+                {},
+                {'representation_index': 1},
+                [11],
+                5,
+                [True, True, False],
+                id='representation-index',
+            ),
+            pytest.param(
+                {'lattice_vectors': None},
+                {},
+                [11],
+                None,
+                [True, True, True],
+                id='missing-lattice-vectors',
+            ),
+            pytest.param(
+                {'lattice_vectors': np.empty((0, 3)) * ureg.angstrom},
+                {},
+                [11],
+                None,
+                [True, True, True],
+                id='empty-lattice-vectors',
+            ),
+            pytest.param(
+                {'periodic_boundary_conditions': None},
+                {},
+                [11],
+                4,
+                [False, False, False],
+                id='missing-pbc',
+            ),
+            pytest.param(
+                {'periodic_boundary_conditions': []},
+                {},
+                [11],
+                4,
+                [False, False, False],
+                id='empty-pbc',
+            ),
+            pytest.param(
+                {'positions': None}, {}, None, None, None, id='missing-positions'
+            ),
+            pytest.param(
+                {'particle_states': []}, {}, None, None, None, id='no-particle-states'
+            ),
+            pytest.param(
+                {'particle_states': [CGBeadState(bead_symbol='B1')]},
+                {},
+                None,
+                None,
+                None,
+                id='non-element-label',
+            ),
+        ],
+    )
+    def test_extract_cartesian_structure(
+        self,
+        system_overrides,
+        options,
+        expected_labels,
+        expected_cell_size,
+        expected_pbc,
+    ):
+        system = ModelSystem(
+            **{
+                'positions': np.array([[0.15, 0.2, 0.1]]) * ureg.nanometer,
+                'lattice_vectors': np.eye(3) * 0.4 * ureg.nanometer,
+                'periodic_boundary_conditions': [True, True, True],
+                'particle_states': [AtomState(chemical_symbol='Na')],
+                **system_overrides,
+            },
+            representations=[
+                AlternativeRepresentation(lattice_vectors=np.eye(3) * ureg.angstrom),
+                AlternativeRepresentation(
+                    lattice_vectors=np.eye(3) * 0.5 * ureg.nanometer,
+                    periodic_boundary_conditions=[True, True, False],
+                    positions=np.zeros((1, 3)) * ureg.angstrom,
+                ),
+            ],
+        )
+
+        result = system.extract_cartesian_structure(**options, logger=logger)
+
+        if expected_labels is None:
+            assert result == (None, None, None, None)
+            return
+
+        labels, positions, lattice_vectors, pbc = result
+        assert labels == expected_labels
+        np.testing.assert_allclose(positions, [[1.5, 2, 1]])
+        if expected_cell_size is None:
+            assert lattice_vectors is None
+        else:
+            np.testing.assert_allclose(lattice_vectors, np.eye(3) * expected_cell_size)
+        np.testing.assert_array_equal(pbc, expected_pbc)
+
     def test_to_ase_atoms(self):
         """
         Verify that a ModelSystem with positions, lattice vectors, and valid AtomState
