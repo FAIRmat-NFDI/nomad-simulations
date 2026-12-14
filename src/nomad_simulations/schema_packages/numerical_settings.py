@@ -579,7 +579,7 @@ class KMesh(Mesh):
         """
 
         def mesh_points(size: list[int]) -> np.ndarray:
-            return np.indices(size).transpose((1, 2, 3, 0)).reshape((-1, 3))
+            return np.indices(size).reshape(len(size), -1).T
 
         def monkhorst_pack(size: list[int]) -> tuple[np.ndarray, np.ndarray]:
             # (2n - N - 1) / 2N for n = 1, ..., N
