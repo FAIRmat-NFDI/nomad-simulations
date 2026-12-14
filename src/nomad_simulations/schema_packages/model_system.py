@@ -1761,7 +1761,7 @@ class ModelSystem(System, Representation):
                                  - int: Uses the alternative representation at ModelSystem.representations[index]
                                    This allows conversion of primitive cells, conventional cells, or other
                                    geometric views to ASE format while keeping the same atomic positions.
-            return_symbols: Return chemical symbols when true (default) and atomic numbers otherwise.
+            return_symbols: Return chemical symbols when true and atomic numbers otherwise (default).
             logger: Logger used when extracting the structure.
 
         This method is intentionally atom-specific. It requires resolved particle labels
