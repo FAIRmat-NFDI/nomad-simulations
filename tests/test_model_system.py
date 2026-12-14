@@ -103,8 +103,8 @@ class TestModelSystem:
                 AtomState(chemical_symbol='Na'),
             ],
             representations=[
-                Representation(lattice_vectors=np.eye(3) * ureg.angstrom),
-                Representation(
+                AlternativeRepresentation(lattice_vectors=np.eye(3) * ureg.angstrom),
+                AlternativeRepresentation(
                     lattice_vectors=np.array([[2, 0, 0], [1, 4, 0], [0, 0, 4]])
                     * ureg.angstrom
                 ),

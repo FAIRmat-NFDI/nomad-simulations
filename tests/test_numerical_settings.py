@@ -745,6 +745,8 @@ class TestKMesh:
                 ],
                 [0.25, 0.25, 0],
             ),
+            # Gamma-offcenter without an explicit offset
+            ('Gamma-offcenter', [2, 2, 2], None, None),
             # Invalid `grid`
             ('Monkhorst-Pack', [-2, 2, 2], None, None),
         ],

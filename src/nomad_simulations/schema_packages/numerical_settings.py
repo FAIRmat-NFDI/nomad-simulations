@@ -508,7 +508,7 @@ class KMesh(Mesh):
         | Name      | Description                      |
         | --------- | -------------------------------- |
         | `'Gamma-centered'` | Regular mesh is centered around Gamma. No offset. |
-        | `'Monkhorst-Pack'` | Regular mesh with an offset of half the reciprocal lattice vector. |
+        | `'Monkhorst-Pack'` | Regular mesh with an offset of half the mesh spacing for axes with even number of points. |
         | `'Gamma-offcenter'` | Regular mesh with an offset that is neither `'Gamma-centered'`, nor `'Monkhorst-Pack'`. |
         """,
     )
