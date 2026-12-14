@@ -596,10 +596,11 @@ class KMesh(Mesh):
             logger.warning('Could not find `KMesh.grid`.')
             return None, None
 
-        # not sure if we are supporting < 3D TODO
-        if len(self.grid) < 3 or any(self.grid <= 0):
+        if len(self.grid) != self.dimensionality or any(self.grid <= 0):
             logger.warning(
-                f'Could not resolve `KMesh.points` and `KMesh.offset` from `KMesh.grid` with illegal size {list(self.grid)}.'
+                'Could not resolve `KMesh.points` and `KMesh.offset` from `KMesh.grid` %s with dimensionality %s.',
+                list(self.grid),
+                self.dimensionality,
             )
             return None, None
 
