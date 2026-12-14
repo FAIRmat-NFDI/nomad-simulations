@@ -590,7 +590,7 @@ class KMesh(Mesh):
 
         def gamma_centered(size: list[int]) -> tuple[np.ndarray, np.ndarray]:
             points = mesh_points(size) / np.asarray(size)
-            return points, np.zeros(3)
+            return points, np.zeros_like(size, dtype=float)
 
         if self.grid is None:
             logger.warning('Could not find `KMesh.grid`.')
@@ -1060,13 +1060,8 @@ class KSpace(NumericalSettings):
                 logger.warning('`ModelSystem.type` is not describing a bulk system.')
                 continue
 
-            representations = model_system.representations
-            if representations is None:
-                logger.warning('`ModelSystem.representations` was not found.')
-                continue
-
             _, _, lattice_vectors, _ = model_system.extract_cartesian_structure(
-                representation_index=0 if representations else None,
+                representation_index=0 if model_system.representations else None,
                 logger=logger,
             )
             if lattice_vectors is None:
