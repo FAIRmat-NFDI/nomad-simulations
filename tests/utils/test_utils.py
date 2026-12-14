@@ -3,8 +3,8 @@ import structlog
 from nomad.utils import get_logger
 
 from nomad_simulations.schema_packages.model_system import (
+    AlternativeRepresentation,
     ModelSystem,
-    Representation,
     Symmetry,
 )
 from nomad_simulations.schema_packages.utils import get_sibling_section, log
@@ -73,8 +73,8 @@ def test_log(func, logger_kwarg, logger_name, log_output):
 
 def test_get_sibling_section_result_idempotent_and_no_mutation():
     parent = ModelSystem()
-    c0 = Representation(name='original')
-    c1 = Representation(name='primitive')
+    c0 = AlternativeRepresentation(name='original')
+    c1 = AlternativeRepresentation(name='primitive')
     parent.representations.extend([c0, c1])
     s = Symmetry()
     parent.symmetry = s
@@ -109,7 +109,7 @@ def test_get_sibling_section_edge_cases_stable(
     sibling_section_name, index_sibling, expected
 ):
     parent = ModelSystem()
-    representation = Representation(name='original')
+    representation = AlternativeRepresentation(name='original')
     symm = Symmetry()
     parent.representations.append(representation)
     parent.symmetry = symm
@@ -133,8 +133,8 @@ def test_get_sibling_section_edge_cases_stable(
 def test_get_sibling_section_uses_cache():
     """Test that get_sibling_section caches results to avoid repeated XPath lookups."""
     parent = ModelSystem()
-    c0 = Representation(name='original')
-    c1 = Representation(name='primitive')
+    c0 = AlternativeRepresentation(name='original')
+    c1 = AlternativeRepresentation(name='primitive')
     parent.representations.extend([c0, c1])
     s = Symmetry()
     parent.symmetry = s
@@ -164,7 +164,7 @@ def test_get_sibling_section_uses_cache():
 def test_get_sibling_section_caches_none_results():
     """Test that None results (failed lookups) are also cached to avoid repeated failures."""
     parent = ModelSystem()
-    representation = Representation(name='original')
+    representation = AlternativeRepresentation(name='original')
     parent.representations.append(representation)
     s = Symmetry()
     parent.symmetry = s
@@ -187,7 +187,7 @@ def test_get_sibling_section_caches_none_results():
 def test_get_sibling_section_cache_key_uniqueness():
     """Test that cache keys are unique per sibling name and index."""
     parent = ModelSystem()
-    rep = Representation(name='rep')
+    rep = AlternativeRepresentation(name='rep')
     parent.representations.append(rep)
     s = Symmetry()
     parent.symmetry = s

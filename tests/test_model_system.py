@@ -8,6 +8,7 @@ from nomad.units import ureg
 
 from nomad_simulations.schema_packages.general import Simulation
 from nomad_simulations.schema_packages.model_system import (
+    AlternativeRepresentation,
     ChemicalFormula,
     GlobalCrystalSymmetry,
     LocalCrystalSymmetry,
@@ -88,7 +89,7 @@ class TestModelSystem:
         sys.periodic_boundary_conditions = [True, True, True]
 
         # Add a representation
-        rep = Representation(
+        rep = AlternativeRepresentation(
             lattice_vectors=np.eye(3) * 5.0 * ureg.angstrom,
             periodic_boundary_conditions=[True, True, False],
             name='modified',
@@ -335,7 +336,7 @@ class TestModelSystem:
         """
         sys = ModelSystem()
         sys.positions = positions * ureg.angstrom
-        c = Representation(
+        c = AlternativeRepresentation(
             lattice_vectors=np.eye(3) * 3.0 * ureg.angstrom,
             periodic_boundary_conditions=pbc,
         )
@@ -643,7 +644,7 @@ def make_water_cu_system(n_h2o: int) -> ModelSystem:
     """
     root = ModelSystem(is_representative=True)
     # Add a trivial Representation so normalization doesn't bail out
-    ac = Representation(periodic_boundary_conditions=[False, False, False])
+    ac = AlternativeRepresentation(periodic_boundary_conditions=[False, False, False])
     ac.positions = np.zeros((0, 3)) * ureg.angstrom
     root.representations.append(ac)
 

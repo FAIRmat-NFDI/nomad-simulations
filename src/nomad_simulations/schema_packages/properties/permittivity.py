@@ -11,7 +11,7 @@ from nomad_simulations.schema_packages.physical_property import PhysicalProperty
 from nomad_simulations.schema_packages.properties.spectral_profile import (
     AbsorptionSpectrum,
 )
-from nomad_simulations.schema_packages.variables import Frequency, KMesh
+from nomad_simulations.schema_packages.variables import Energy2, Frequency, KMesh
 
 # TODO add `DielectricStrength` when we have examples and understand how to extract it from the `Permittivity` tensor.
 
@@ -68,18 +68,24 @@ class Permittivity(PhysicalProperty):
                 'The `permittivity` depends on the scattering vector `q`, so that we cannot extract the absorption spectrum.'
             )
             return None
-        if self.frequencies is None:
+        grid = self.frequencies
+        if grid is None:
             logger.warning(
                 'The `permittivity` does not have a `Frequency` variable to extract the absorption spectrum.'
             )
             return None
         # Define the `absorption_spectra` for each principal direction along the diagonal of the `Permittivity.value` as the imaginary part
+        points = grid.points
         spectra = []
         for i in range(3):
             val = self.value[:, i, i].imag
             absorption_spectrum = AbsorptionSpectrum(
                 axis=self._axes_map[i],
-                frequencies=self.frequencies,
+                frequencies=Energy2(
+                    name=grid.name,
+                    n_points=grid.n_points,
+                    points=points.copy() if points is not None else None,
+                ),
                 value=val,
                 physical_property_ref=self,  # ?
             )

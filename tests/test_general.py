@@ -4,8 +4,8 @@ from nomad.datamodel import EntryArchive
 
 from nomad_simulations.schema_packages.general import Simulation
 from nomad_simulations.schema_packages.model_system import (
+    AlternativeRepresentation,
     ModelSystem,
-    Representation,
 )
 from nomad_simulations.schema_packages.particle_state import AtomState
 
@@ -217,8 +217,8 @@ class TestSimulation:
         model_system.is_representative = is_representative
         model_system.composition_formula = custom_formulas[0]
         ctr_comp = 1
-        # Create an AtomicCell (cell geometry only)
-        atomic_cell = Representation()
+        # Create an atomic cell (cell geometry only)
+        atomic_cell = AlternativeRepresentation()
         model_system.representations.append(atomic_cell)
         if has_atom_indices:
             model_system.particle_indices = np.empty(0, dtype=np.int32)
@@ -325,7 +325,7 @@ class TestSimulation:
         Pre-set custom composition on root is not overwritten during normalize.
         """
         root = ModelSystem(is_representative=True, composition_formula='Custom(1)')
-        root.representations.append(Representation())
+        root.representations.append(AlternativeRepresentation())
         for sym in ['H', 'H', 'O']:
             root.particle_states.append(AtomState(chemical_symbol=sym))
 

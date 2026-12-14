@@ -25,7 +25,10 @@ from nomad_simulations.schema_packages.basis_set import (
 )
 from nomad_simulations.schema_packages.general import Simulation
 from nomad_simulations.schema_packages.model_method import HamiltonianTerm, ModelMethod
-from nomad_simulations.schema_packages.model_system import ModelSystem, Representation
+from nomad_simulations.schema_packages.model_system import (
+    AlternativeRepresentation,
+    ModelSystem,
+)
 from nomad_simulations.schema_packages.particle_state import AtomState
 from tests.conftest import refs_apw
 
@@ -143,7 +146,7 @@ def test_full_apw(
         data=Simulation(
             model_system=[
                 ModelSystem(
-                    representations=[Representation()],
+                    representations=[AlternativeRepresentation()],
                     particle_states=[AtomState(chemical_symbol='H')],
                 )
             ],
@@ -703,7 +706,7 @@ def test_additional_basis_functions_assigned_to_subset_of_atoms() -> None:
         data=Simulation(
             model_system=[
                 ModelSystem(
-                    representations=[Representation()],
+                    representations=[AlternativeRepresentation()],
                     particle_states=[
                         AtomState(chemical_symbol='O'),  # idx 0
                         AtomState(chemical_symbol='H'),  # idx 1
@@ -843,7 +846,7 @@ def test_mixed_orbital_aux_ecp() -> None:
         data=Simulation(
             model_system=[
                 ModelSystem(
-                    representations=[Representation()],
+                    representations=[AlternativeRepresentation()],
                     particle_states=[
                         AtomState(
                             chemical_symbol='H'
