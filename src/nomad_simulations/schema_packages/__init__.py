@@ -63,7 +63,8 @@ class NOMADSimulationsEntryPoint(SchemaPackageEntryPoint):
         return m_package
 
 
-nomad_simulations_plugin = NOMADSimulationsEntryPoint(
+# Mypy treats the positional defaults in Pydantic's Field() as required arguments.
+nomad_simulations_plugin = NOMADSimulationsEntryPoint(  # type: ignore[call-arg]
     name='NOMADSimulations',
     description='A NOMAD plugin for FAIR schemas for simulation data.',
 )
