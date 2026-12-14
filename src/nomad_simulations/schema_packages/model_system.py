@@ -35,7 +35,6 @@ from matid.classification.classifications import (
     Surface,
 )
 from nomad.atomutils import Formula, get_normalized_wyckoff, search_aflow_prototype
-from nomad.config import config
 from nomad.datamodel.context import Context
 from nomad.datamodel.data import ArchiveSection
 from nomad.datamodel.metainfo.basesections.v2 import System
@@ -43,6 +42,7 @@ from nomad.metainfo import MEnum, Quantity, SectionProxy, SubSection
 from nomad.metainfo.metainfo import Section
 from nomad.units import ureg
 
+from nomad_simulations.schema_packages import _get_plugin_configuration
 from nomad_simulations.schema_packages.data_types import strictly_positive_int
 from nomad_simulations.schema_packages.utils import log
 
@@ -61,9 +61,7 @@ from nomad_simulations.schema_packages.particle_state import (
     ParticleState,
 )
 
-configuration = config.get_plugin_entry_point(
-    'nomad_simulations.schema_packages:nomad_simulations_plugin'
-)
+configuration = _get_plugin_configuration()
 
 
 def _check_implemented(func: 'Callable'):

@@ -2,13 +2,13 @@ from typing import TYPE_CHECKING
 
 import numpy as np
 import pint
-from nomad.config import config
 from nomad.metainfo import MEnum, Quantity, SubSection
 
 if TYPE_CHECKING:
     from nomad.datamodel.datamodel import EntryArchive
     from structlog.stdlib import BoundLogger
 
+from nomad_simulations.schema_packages import _get_plugin_configuration
 from nomad_simulations.schema_packages.data_types import positive_float
 from nomad_simulations.schema_packages.particle_state import AtomState, ElectronicState
 from nomad_simulations.schema_packages.physical_property import PhysicalProperty
@@ -16,9 +16,7 @@ from nomad_simulations.schema_packages.properties.band_gap import ElectronicBand
 from nomad_simulations.schema_packages.utils import get_sibling_section, log
 from nomad_simulations.schema_packages.variables import Energy2 as Energy
 
-configuration = config.get_plugin_entry_point(
-    'nomad_simulations.schema_packages:nomad_simulations_plugin'
-)
+configuration = _get_plugin_configuration()
 
 
 class SpectralProfile(PhysicalProperty):
