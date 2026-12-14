@@ -39,7 +39,7 @@ jobs:
     #   run: |
     #     docker compose up -d --quiet-pull
     - name: Set up Python ${{matrix.python_version}}
-      uses: actions/setup-python@v5
+      uses: actions/setup-python@v7
       with:
         python-version: ${{matrix.python_version}}
     - name: Install uv
@@ -67,7 +67,7 @@ jobs:
     steps:
     - uses: actions/checkout@v7
     - name: Set up Python 3.11
-      uses: actions/setup-python@v5
+      uses: actions/setup-python@v7
       with:
         python-version: 3.11
     - name: Install uv
@@ -86,7 +86,7 @@ jobs:
     steps:
     - uses: actions/checkout@v7
     - name: Set up Python 3.12
-      uses: actions/setup-python@v5
+      uses: actions/setup-python@v7
       with:
         python-version: 3.12
     - name: Install uv
