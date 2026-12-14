@@ -907,7 +907,8 @@ class GlobalCrystalSymmetry(GlobalSymmetry):
             logger (BoundLogger): The logger to log messages.
 
         Returns:
-            The resolved `AlternativeRepresentation` section or None if the cell could not be resolved.
+            The resolved `AlternativeRepresentation` section, or None (logged as an
+            error) if `cell_type` is not supported or MatID cannot build the cell.
         """
         # Self-computed here rather than threaded in: MatID's per-instance memoization makes
         # recomputation across cells cheap (see `_conventional_multiplicity_map`).
