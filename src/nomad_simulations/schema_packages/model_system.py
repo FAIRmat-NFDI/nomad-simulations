@@ -1954,24 +1954,6 @@ class Configuration(ArchiveSection):  # FastVaryingModel
         """,
     )
 
-    @log(exc_msg='Failed to extract geometric-space data from ASE cell')
-    def get_geometric_space_for_cell(self) -> None:
-        """
-        Get the real space parameters for the cell using ASE.
-        """
-        logger = self.get_geometric_space_for_cell.__annotations__['logger']
-
-        atoms = self.to_ase_atoms(
-            representation_index=0 if self.representations else None, logger=logger
-        )
-        if atoms is None:
-            return  # parent already logged the problem
-
-        cell = atoms.get_cell()
-        if self.representations and len(self.representations) > 0:
-            cell_section = self.representations[0]
-            cell_section.volume = cell.volume * ureg.angstrom**3
-
     def compute_fractional_coordinates(
         self,
         positions: np.ndarray | None = None,
@@ -2058,6 +2040,8 @@ class Configuration(ArchiveSection):  # FastVaryingModel
     @log(default=(None, None, None, None))
     def extract_cartesian_structure(
         self,
+        # TODO: does any reader need an alternative representation here? If not, remove
+        # `representation_index` (also from `to_ase_atoms` and `to_structure_tuple`).
         representation_index: int | None = None,
         return_symbols: bool = False,
     ) -> tuple[list, list, list, list] | tuple[None, None, None, None]:
@@ -2357,10 +2341,7 @@ class ModelSystem(ArchiveSection):
             logger: The logger to log messages.
         """
         # Generate ASE Atoms object from the representative configuration
-        ase_atoms = representative.to_ase_atoms(
-            representation_index=0 if representative.representations else None,
-            logger=logger,
-        )
+        ase_atoms = representative.to_ase_atoms(logger=logger)
         if ase_atoms is None:
             logger.error(
                 'Could not generate ASE Atoms from the representative configuration.'
@@ -2371,9 +2352,6 @@ class ModelSystem(ArchiveSection):
         definition.type, definition.dimensionality = (
             definition.resolve_system_type_and_dimensionality(ase_atoms, logger)
         )
-
-        # Extract geometric space quantities for the cell
-        representative.get_geometric_space_for_cell(logger=logger)
 
         # Create the Symmetry section and add the primitive and conventional cells
         if definition.type == 'bulk' and definition.representative_symmetry is None:

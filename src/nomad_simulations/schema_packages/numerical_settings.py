@@ -1064,8 +1064,7 @@ class KSpace(NumericalSettings):
             return None
 
         _, _, lattice_vectors, _ = representative.extract_cartesian_structure(
-            representation_index=0 if representative.representations else None,
-            logger=logger,
+            logger=logger
         )
         if lattice_vectors is None:
             return None
