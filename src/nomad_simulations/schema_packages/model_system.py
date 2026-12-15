@@ -1143,38 +1143,6 @@ class GlobalCrystalSymmetry(GlobalSymmetry):
 
         return primitive_cell, conventional_cell
 
-    def normalize(self, archive: 'EntryArchive', logger: 'BoundLogger') -> None:
-        super().normalize(archive, logger)
-
-        # Get the parent SystemDefinition and its representative configuration
-        definition = self.m_parent
-        if not isinstance(definition, SystemDefinition):
-            logger.warning(
-                'Parent is not a SystemDefinition → symmetry normalization skipped.'
-            )
-            return
-        representative = definition.representative_configuration
-        if representative is None:
-            logger.warning(
-                'SystemDefinition has no representative_configuration → symmetry normalization skipped.'
-            )
-            return
-
-        # TODO : the following is a temporary fix, and it might break again
-        # when there are systems with deeper hierarchies.
-        if definition.m_parent is not None and definition.type == 'bulk':
-            # Adding the newly calculated primitive and conventional cells to the representative configuration
-            (
-                primitive_cell,
-                conventional_cell,
-            ) = self.resolve_bulk_symmetry(
-                configuration_section=representative, logger=logger
-            )
-            if primitive_cell:
-                representative.representations.append(primitive_cell)
-            if conventional_cell:
-                representative.representations.append(conventional_cell)
-
 
 # Backward compatibility alias
 Symmetry = GlobalCrystalSymmetry
@@ -1275,9 +1243,9 @@ class SystemDefinition(System):  # SlowVaryingModel
         - `type` refers to the type of the system (atom, bulk, surface, etc.),
         - `dimensionality` refers to the dimensionality of the system (0, 1, 2, 3).
 
-    `type`, `dimensionality` and `representative_symmetry` are determined by the
-    normalizer on the configuration in `representative_configuration`, which the parser
-    states. If it is unset, they stay unset.
+    `type`, `dimensionality` and `representative_symmetry` are determined by
+    `ModelSystem.normalize()` on the configuration in `representative_configuration`,
+    which the parser states. If it is unset, they stay unset.
 
     This class nests over itself (with the section proxy in `sub_systems`) to define
     parent-child system trees. The quantities `branch_label`, `branch_depth`,
@@ -1287,12 +1255,9 @@ class SystemDefinition(System):  # SlowVaryingModel
         1. Parent System normalization
         2. Subsystem validation
         3. ChemicalFormula section creation and normalization (root, atomic systems)
-        4. System type and dimensionality resolution on the representative configuration
-        5. Symmetry section creation and normalization (for bulk systems)
     """
 
-    # Normalized after the sibling configurations, so that the representative one is final.
-    normalizer_level = 1
+    normalizer_level = 0
 
     name = Quantity(
         type=str,
@@ -1681,10 +1646,8 @@ class SystemDefinition(System):  # SlowVaryingModel
         """
         Tasks executed:
 
+        - Validate the subsystem
         - Create chemical formulas
-        - Perform structural analysis and classification on the representative configuration
-        - Populate symmetry information, including primitive and conventional
-          representations of the representative configuration for bulk systems
         """
 
         super().normalize(archive, logger)
@@ -1704,34 +1667,6 @@ class SystemDefinition(System):  # SlowVaryingModel
             sec_chemical_formula.resolve_chemical_formulas(
                 Formula(formula=''.join(atom_labels))
             )
-
-        representative = self.representative_configuration
-        if representative is None:
-            return
-
-        # Generate ASE Atoms object from the representative configuration
-        ase_atoms = representative.to_ase_atoms(
-            representation_index=0 if representative.representations else None,
-            logger=logger,
-        )
-        if ase_atoms is None:
-            logger.error(
-                'Could not generate ASE Atoms from the representative configuration.'
-            )
-            return
-
-        # Resolve system type and dimensionality using ASE atoms
-        self.type, self.dimensionality = self.resolve_system_type_and_dimensionality(
-            ase_atoms, logger
-        )
-
-        # Extract geometric space quantities for the cell
-        representative.get_geometric_space_for_cell(logger=logger)
-
-        # Create and normalize Symmetry section if applicable
-        if self.type == 'bulk' and self.representative_symmetry is None:
-            self.representative_symmetry = GlobalCrystalSymmetry()
-            self.representative_symmetry.normalize(archive, logger)
 
     def is_root_system(self) -> bool:
         """
@@ -2344,9 +2279,17 @@ class ModelSystem(ArchiveSection):
 
     def normalize(self, archive: 'EntryArchive', logger: 'BoundLogger') -> None:
         """
-        Check the consistency of each configuration with its system definition:
-        the number of positions against the number of particles, and periodic boundary
-        conditions against the presence of lattice vectors.
+        Tasks executed:
+
+        - Check the consistency of each configuration with its system definition:
+          the number of positions against the number of particles, and periodic boundary
+          conditions against the presence of lattice vectors.
+        - For each atomic system definition, derive `type`, `dimensionality` and
+          `representative_symmetry` from its representative configuration, and add the
+          primitive and conventional cells and the local symmetry to that configuration.
+
+        Both lists are normalized before this container, so the representative
+        configurations are final here, and every write stays within this container.
         """
         super().normalize(archive, logger)
 
@@ -2382,6 +2325,67 @@ class ModelSystem(ArchiveSection):
                 'Configurations without lattice_vectors whose system definition sets periodic boundary conditions.',
                 configurations=missing_cell,
             )
+
+        for definition in self.system_definitions:
+            representative = definition.representative_configuration
+            if representative is None or not definition.is_atomic():
+                continue
+            if representative.m_parent is not self:
+                logger.warning(
+                    'SystemDefinition.representative_configuration is outside its ModelSystem → skipped.'
+                )
+                continue
+            self.normalize_representative(definition, representative, logger)
+
+    def normalize_representative(
+        self,
+        definition: SystemDefinition,
+        representative: Configuration,
+        logger: 'BoundLogger',
+    ) -> None:
+        """
+        Derive the structure-dependent properties of a system definition from its
+        representative configuration.
+
+        Sets `type` and `dimensionality` on the system definition and, for bulk systems,
+        its `representative_symmetry`. Adds the cell extents, the primitive and
+        conventional `representations` and the `local_symmetry` to the configuration.
+
+        Args:
+            definition: The system definition to complete.
+            representative: Its representative configuration, within this container.
+            logger: The logger to log messages.
+        """
+        # Generate ASE Atoms object from the representative configuration
+        ase_atoms = representative.to_ase_atoms(
+            representation_index=0 if representative.representations else None,
+            logger=logger,
+        )
+        if ase_atoms is None:
+            logger.error(
+                'Could not generate ASE Atoms from the representative configuration.'
+            )
+            return
+
+        # Resolve system type and dimensionality using ASE atoms
+        definition.type, definition.dimensionality = (
+            definition.resolve_system_type_and_dimensionality(ase_atoms, logger)
+        )
+
+        # Extract geometric space quantities for the cell
+        representative.get_geometric_space_for_cell(logger=logger)
+
+        # Create the Symmetry section and add the primitive and conventional cells
+        if definition.type == 'bulk' and definition.representative_symmetry is None:
+            symmetry = GlobalCrystalSymmetry()
+            definition.representative_symmetry = symmetry
+            primitive_cell, conventional_cell = symmetry.resolve_bulk_symmetry(
+                configuration_section=representative, logger=logger
+            )
+            if primitive_cell:
+                representative.representations.append(primitive_cell)
+            if conventional_cell:
+                representative.representations.append(conventional_cell)
 
     @log
     @staticmethod
