@@ -374,12 +374,12 @@ class KSpaceFunctionalities:
 
     def resolve_high_symmetry_points(
         self,
-        model_systems: list[ModelSystem],
+        model_system: ModelSystem | None,
         logger: 'BoundLogger',
         eps: float | None = None,
     ) -> dict | None:
         """
-        Resolves the `high_symmetry_points` from the list of `ModelSystem`. This method relies on using the `ModelSystem`
+        Resolves the `high_symmetry_points` from the `ModelSystem`. This method relies on using the `ModelSystem`
         information in the sub-sections `Symmetry` and `AtomicCell`, and uses SeeKpath (HPKOT recipe) to extract the
         special (high symmetry) points information.
 
@@ -388,7 +388,7 @@ class KSpaceFunctionalities:
             normalized `symmetry` and `representations` data populated during ModelSystem normalization.
 
         Args:
-            model_systems (list[ModelSystem]): The list of `ModelSystem` sections.
+            model_system (ModelSystem | None): The `ModelSystem` section.
             logger (BoundLogger): The logger to log messages.
             eps (float | None, optional): Symmetry precision (spglib `symprec`) passed to SeeKpath/spglib.
                 Defaults to `configuration.symmetry_tolerance`, the same tolerance MatID uses for the stored
@@ -399,69 +399,64 @@ class KSpaceFunctionalities:
         """
         if eps is None:
             eps = configuration.symmetry_tolerance
-        # Extracting `bravais_lattice` from `ModelSystem.symmetry` and the primitive cell from `ModelSystem.representations`
-        if model_systems is None:
+        # Extracting `bravais_lattice` from `SystemDefinition.representative_symmetry` and the primitive cell from `Configuration.representations`
+        if model_system is None:
             logger.warning(
-                'Could not find `model_systems` to resolve high symmetry points.'
+                'Could not find `model_system` to resolve high symmetry points.'
             )
             return None
 
-        special_points = None
-        for model_system in model_systems:
-            # General checks to proceed with normalization
-            representative = model_system.representative_configuration
-            if representative is None or representative.system_definition is None:
-                continue
-            definition = representative.system_definition
-            # Symmetry is now a single subsection, not a list
-            # Extract bravais_lattice if symmetry exists, otherwise use None
-            bravais_lattice = (
-                definition.representative_symmetry.bravais_lattice
-                if definition.representative_symmetry is not None
-                else None
+        # General checks to proceed with normalization
+        representative = model_system.representative_configuration
+        if representative is None or representative.system_definition is None:
+            logger.warning(
+                'Could not resolve high-symmetry points from the `ModelSystem`.'
             )
+            return None
+        definition = representative.system_definition
+        # Extract bravais_lattice if symmetry exists, otherwise use None
+        bravais_lattice = (
+            definition.representative_symmetry.bravais_lattice
+            if definition.representative_symmetry is not None
+            else None
+        )
 
-            if representative.representations is None:
-                logger.warning('Could not find `Configuration.representations`.')
-                continue
-            prim_index = None
-            for index, atomic_cell in enumerate(representative.representations):
-                if atomic_cell.name == 'primitive':
-                    prim_index = index
-                    break
-            if prim_index is None:
-                logger.warning(
-                    'Could not find primitive representation under `Configuration.representations`.'
-                )
-                continue
-            # `(cell, scaled_positions, numbers)` straight from the schema, in the
-            # format SeeKpath and spglib consume (no ASE round-trip).
-            structure = representative.to_structure_tuple(
-                representation_index=prim_index, logger=logger
+        prim_index = None
+        for index, atomic_cell in enumerate(representative.representations):
+            if atomic_cell.name == 'primitive':
+                prim_index = index
+                break
+        if prim_index is None:
+            logger.warning(
+                'Could not find primitive representation under `Configuration.representations`.'
             )
-            if structure is None:
-                logger.warning(
-                    'Could not build the structure tuple for SeeKpath from the `Configuration`.'
-                )
-                continue
+            return None
+        # `(cell, scaled_positions, numbers)` straight from the schema, in the
+        # format SeeKpath and spglib consume (no ASE round-trip).
+        structure = representative.to_structure_tuple(
+            representation_index=prim_index, logger=logger
+        )
+        if structure is None:
+            logger.warning(
+                'Could not build the structure tuple for SeeKpath from the `Configuration`.'
+            )
+            return None
 
-            # Use SeeKpath for k-point generation - it uses spglib internally
-            # and provides crystallographic standard k-point paths
-            resolved = self.resolve_special_points_and_path(structure, logger, eps=eps)
-            if resolved is None:
-                return None
-            special_points = resolved['points']
+        # Use SeeKpath for k-point generation - it uses spglib internally
+        # and provides crystallographic standard k-point paths
+        resolved = self.resolve_special_points_and_path(structure, logger, eps=eps)
+        if resolved is None:
+            return None
+        special_points = resolved['points']
 
-            # Log informational message if SeeKpath's classification differs from stored
-            if bravais_lattice and bravais_lattice != resolved['bravais_lattice']:
-                logger.info(
-                    'Stored Bravais lattice %s differs from SeeKpath classification %s. '
-                    'Using SeeKpath k-points based on full structure analysis.',
-                    bravais_lattice,
-                    resolved['bravais_lattice'],
-                )
-
-            break  # only cover the first representative `ModelSystem`
+        # Log informational message if SeeKpath's classification differs from stored
+        if bravais_lattice and bravais_lattice != resolved['bravais_lattice']:
+            logger.info(
+                'Stored Bravais lattice %s differs from SeeKpath classification %s. '
+                'Using SeeKpath k-points based on full structure analysis.',
+                bravais_lattice,
+                resolved['bravais_lattice'],
+            )
 
         # Validate that we successfully obtained special points
         if not special_points:
@@ -651,15 +646,15 @@ class KMesh(Mesh):
 
     def resolve_k_line_density(
         self,
-        model_systems: list[ModelSystem],
+        model_system: ModelSystem | None,
         reciprocal_lattice_vectors: pint.Quantity,
         logger: 'BoundLogger',
     ) -> pint.Quantity | None:
         """
-        Resolves the `k_line_density` of the `KMesh` from the the list of `ModelSystem`.
+        Resolves the `k_line_density` of the `KMesh` from the `ModelSystem`.
 
         Args:
-            model_systems (list[ModelSystem]): The list of `ModelSystem` sections.
+            model_system (ModelSystem | None): The `ModelSystem` section.
             logger (BoundLogger): The logger to log messages.
 
         Returns:
@@ -674,25 +669,22 @@ class KMesh(Mesh):
         ):
             return None
 
-        for model_system in model_systems:
-            # General checks to proceed with normalization
-            representative = model_system.representative_configuration
-            if representative is None or representative.system_definition is None:
-                continue
-            definition = representative.system_definition
-            # TODO extend this for other dimensions (@ndaelman-hu)
-            if definition.type != 'bulk':
-                logger.warning(
-                    '`SystemDefinition.type` is not describing a bulk system.'
-                )
-                continue
+        # General checks to proceed with normalization
+        if model_system is None:
+            return None
+        representative = model_system.representative_configuration
+        if representative is None or representative.system_definition is None:
+            return None
+        definition = representative.system_definition
+        # TODO extend this for other dimensions (@ndaelman-hu)
+        if definition.type != 'bulk':
+            logger.warning('`SystemDefinition.type` is not describing a bulk system.')
+            return None
 
-            # Resolve `k_line_density`
-            if k_line_density := self.get_k_line_density(
-                reciprocal_lattice_vectors=reciprocal_lattice_vectors, logger=logger
-            ):
-                return k_line_density
-        return None
+        # Resolve `k_line_density`
+        return self.get_k_line_density(
+            reciprocal_lattice_vectors=reciprocal_lattice_vectors, logger=logger
+        )
 
     def normalize(self, archive: 'EntryArchive', logger: 'BoundLogger') -> None:
         # Ensure parent KSpace has normalized reciprocal_lattice_vectors first
@@ -712,7 +704,7 @@ class KMesh(Mesh):
             self.points, self.offset = self.resolve_points_and_offset(logger=logger)
 
         # Calculate k_line_density for data quality measures
-        model_systems = self.m_xpath(
+        model_system = self.m_xpath(
             'm_parent.m_parent.m_parent.model_system', dict=False
         )
         # Access reciprocal_lattice_vectors directly from parent if present to preserve units
@@ -723,7 +715,7 @@ class KMesh(Mesh):
         )
         if self.k_line_density is None:
             self.k_line_density = self.resolve_k_line_density(
-                model_systems=model_systems,
+                model_system=model_system,
                 reciprocal_lattice_vectors=reciprocal_lattice_vectors,
                 logger=logger,
             )
@@ -732,7 +724,7 @@ class KMesh(Mesh):
         if self.high_symmetry_points is None:
             self.high_symmetry_points = (
                 KSpaceFunctionalities().resolve_high_symmetry_points(
-                    model_systems=model_systems, logger=logger
+                    model_system=model_system, logger=logger
                 )
             )
 
@@ -779,7 +771,7 @@ class KLinePath(ArchiveSection):
 
     def resolve_high_symmetry_path_values(
         self,
-        model_systems: list[ModelSystem],
+        model_system: ModelSystem | None,
         reciprocal_lattice_vectors: pint.Quantity,
         logger: 'BoundLogger',
     ) -> list[float] | None:
@@ -787,7 +779,7 @@ class KLinePath(ArchiveSection):
         Resolves the `high_symmetry_path_values` of the `KLinePath` from the `high_symmetry_path_names`.
 
         Args:
-            model_systems (list[ModelSystem]): The list of `ModelSystem` sections.
+            model_system (ModelSystem | None): The `ModelSystem` section.
             reciprocal_lattice_vectors (pint.Quantity): The reciprocal lattice vectors of the atomic cell.
             logger (BoundLogger): The logger to log messages.
 
@@ -802,7 +794,7 @@ class KLinePath(ArchiveSection):
 
         # Resolving the dictionary containing the `high_symmetry_points` for the given ModelSystem symmetry
         high_symmetry_points = KSpaceFunctionalities().resolve_high_symmetry_points(
-            model_systems=model_systems, logger=logger
+            model_system=model_system, logger=logger
         )
         if high_symmetry_points is None:
             return []
@@ -992,7 +984,7 @@ class KLinePath(ArchiveSection):
         super().normalize(archive, logger)
 
         # Resolves `high_symmetry_path_values` from `high_symmetry_path_names`
-        model_systems = self.m_xpath(
+        model_system = self.m_xpath(
             'm_parent.m_parent.m_parent.model_system', dict=False
         )
         # Access reciprocal_lattice_vectors directly from parent to preserve units
@@ -1004,7 +996,7 @@ class KLinePath(ArchiveSection):
             or len(self.high_symmetry_path_values) == 0
         ):
             self.high_symmetry_path_values = self.resolve_high_symmetry_path_values(
-                model_systems=model_systems,
+                model_system=model_system,
                 reciprocal_lattice_vectors=reciprocal_lattice_vectors,
                 logger=logger,
             )
@@ -1042,47 +1034,43 @@ class KSpace(NumericalSettings):
         self.name = self.m_def.name
 
     def resolve_reciprocal_lattice_vectors(
-        self, model_systems: list[ModelSystem], logger: 'BoundLogger'
+        self, model_system: ModelSystem | None, logger: 'BoundLogger'
     ) -> pint.Quantity | None:
         """
-        Resolve the `reciprocal_lattice_vectors` of the `KSpace` from the representative `ModelSystem` section.
+        Resolve the `reciprocal_lattice_vectors` of the `KSpace` from the representative configuration
+        of the `ModelSystem` section.
 
         Args:
-            model_systems (list[ModelSystem]): The list of `ModelSystem` sections.
+            model_system (ModelSystem | None): The `ModelSystem` section.
             logger (BoundLogger): The logger to log messages.
 
         Returns:
             (pint.Quantity | None): The resolved `reciprocal_lattice_vectors` of the `KSpace`.
         """
-        if model_systems is None:
+        if model_system is None:
             logger.warning(
-                'Could not find `model_systems` to resolve reciprocal lattice vectors.'
+                'Could not find `model_system` to resolve reciprocal lattice vectors.'
             )
             return None
-        for model_system in model_systems:
-            # General checks to proceed with normalization
-            representative = model_system.representative_configuration
-            if representative is None or representative.system_definition is None:
-                continue
-            definition = representative.system_definition
+        # General checks to proceed with normalization
+        representative = model_system.representative_configuration
+        if representative is None or representative.system_definition is None:
+            return None
+        definition = representative.system_definition
 
-            # TODO extend this for other dimensions (@ndaelman-hu)
-            if definition.type is not None and definition.type != 'bulk':
-                logger.warning(
-                    '`SystemDefinition.type` is not describing a bulk system.'
-                )
-                continue
+        # TODO extend this for other dimensions (@ndaelman-hu)
+        if definition.type is not None and definition.type != 'bulk':
+            logger.warning('`SystemDefinition.type` is not describing a bulk system.')
+            return None
 
-            _, _, lattice_vectors, _ = representative.extract_cartesian_structure(
-                representation_index=0 if representative.representations else None,
-                logger=logger,
-            )
-            if lattice_vectors is None:
-                continue
+        _, _, lattice_vectors, _ = representative.extract_cartesian_structure(
+            representation_index=0 if representative.representations else None,
+            logger=logger,
+        )
+        if lattice_vectors is None:
+            return None
 
-            return 2 * np.pi * np.linalg.pinv(lattice_vectors).T / ureg.angstrom
-
-        return None
+        return 2 * np.pi * np.linalg.pinv(lattice_vectors).T / ureg.angstrom
 
     @log
     def normalize_reciprocal_lattice_vectors(self) -> None:
@@ -1095,9 +1083,9 @@ class KSpace(NumericalSettings):
             return
 
         logger = self.normalize_reciprocal_lattice_vectors.__annotations__['logger']
-        model_systems = self.m_xpath('m_parent.m_parent.model_system', dict=False)
+        model_system = self.m_xpath('m_parent.m_parent.model_system', dict=False)
         self.reciprocal_lattice_vectors = self.resolve_reciprocal_lattice_vectors(
-            model_systems=model_systems, logger=logger
+            model_system=model_system, logger=logger
         )
 
     def normalize(self, archive: 'EntryArchive', logger: 'BoundLogger') -> None:

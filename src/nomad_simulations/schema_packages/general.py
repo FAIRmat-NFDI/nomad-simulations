@@ -176,7 +176,7 @@ class Simulation(BaseSimulation, Schema):
         - computation
     """
 
-    model_system = SubSection(sub_section=ModelSystem.m_def, repeats=True)
+    model_system = SubSection(sub_section=ModelSystem.m_def)
 
     model_method = SubSection(sub_section=ModelMethod.m_def, repeats=True)
 
@@ -270,14 +270,15 @@ class Simulation(BaseSimulation, Schema):
         super(Schema, self).normalize(archive, logger)
 
         # Setting up the `branch_depth` in the parent-child tree
-        for model_system in self.model_system:
-            for system_parent in model_system.system_definitions:
-                _ = system_parent.get_root_system()  # ensure no cycles in the tree
-                system_parent.branch_depth = 0
-                self.set_composition_formula(system_parent=system_parent)
-                if len(system_parent.sub_systems) == 0:
-                    continue
-                self._set_system_branch_depth(system_parent=system_parent)
+        if self.model_system is None:
+            return
+        for system_parent in self.model_system.system_definitions:
+            _ = system_parent.get_root_system()  # ensure no cycles in the tree
+            system_parent.branch_depth = 0
+            self.set_composition_formula(system_parent=system_parent)
+            if len(system_parent.sub_systems) == 0:
+                continue
+            self._set_system_branch_depth(system_parent=system_parent)
 
 
 m_package.__init_metainfo__()

@@ -15,13 +15,13 @@
 
 ## Overview
 
-A `ModelSystem` holds the structures of one simulated system. It separates what a simulation keeps fixed, or changes rarely, from what changes at every step. The *system definitions* describe the identity of the particles: their states, their grouping into subsystems, bonds, charge and spin, and the periodic boundary conditions. The *configurations* describe one stored structure each, typically a frame of a trajectory or a step of an optimization: positions, velocities and the cell. A system definition varies slowly compared to the configurations that reference it; most runs have one definition and many configurations, and a run whose composition changes, such as a grand-canonical simulation with particle insertions, has one definition per composition.
+The `ModelSystem` of a simulation holds the structures of the simulated system. It separates what a simulation keeps fixed, or changes rarely, from what changes at every step. The *system definitions* describe the identity of the particles: their states, their grouping into subsystems, bonds, charge and spin, and the periodic boundary conditions. The *configurations* describe one stored structure each, typically a frame of a trajectory or a step of an optimization: positions, velocities and the cell. A system definition varies slowly compared to the configurations that reference it; most runs have one definition and many configurations, and a run whose composition changes, such as a grand-canonical simulation with particle insertions, has one definition per composition.
 
 For complete field-level structure, see the schema navigation references above.
 
 ```text
 Simulation
-└── model_system[]: ModelSystem
+└── model_system: ModelSystem
     ├── system_definitions[]: SystemDefinition
     │     particle_states[], sub_systems[], periodic_boundary_conditions,
     │     representative_configuration ──► Configuration
@@ -135,7 +135,7 @@ normalizer does not insert them.
 
 #### Schema Normalization Responsibilities
 
-`Simulation.normalize()` visits each root system definition of every `ModelSystem`
+`Simulation.normalize()` visits each root system definition of the `ModelSystem`
 and its descendants. It sets `branch_depth` from the nesting, starting at zero for
 the root, and fills missing `composition_formula` values. It does not create, merge,
 reorder, or rename subsystems. This hierarchy pass is separate from the chemical

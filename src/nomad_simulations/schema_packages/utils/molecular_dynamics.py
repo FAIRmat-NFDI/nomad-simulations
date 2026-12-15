@@ -422,18 +422,9 @@ def archive_to_universe(
     if archive.data:
         try:
             data = archive.data
-            sec_system = [
-                config
-                for model_system in data.model_system
-                for config in model_system.configurations
-            ]
+            sec_system = data.model_system.configurations
             sec_system_top = next(
-                (
-                    s
-                    for model_system in data.model_system
-                    for s in model_system.system_definitions
-                    if s.particle_states
-                ),
+                (s for s in data.model_system.system_definitions if s.particle_states),
                 None,
             )
             if sec_system_top is None:

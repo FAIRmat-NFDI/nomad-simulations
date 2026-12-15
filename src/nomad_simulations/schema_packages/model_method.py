@@ -1212,7 +1212,7 @@ class TB(ModelMethodElectronic):
         type=ElectronicState,
         shape=['n_orbitals_per_atom'],
         description="""
-        References to the `ElectronicState` that contain system's the orbitals (with a mapping to each atom) relevant for the `TB` model. This quantity is resolved from normalization when the active atoms sub-systems `model_system[*].system_definitions[*].sub_systems[*]`
+        References to the `ElectronicState` that contain system's the orbitals (with a mapping to each atom) relevant for the `TB` model. This quantity is resolved from normalization when the active atoms sub-systems `model_system.system_definitions[*].sub_systems[*]`
         are populated.
 
         The relevant orbitals for the TB model are the `'pz'` ones for each `'C'` atom. Then, we define:
@@ -1245,9 +1245,8 @@ class TB(ModelMethodElectronic):
 
     def resolve_orbital_references(
         self,
-        model_systems: list[ModelSystem],
+        model_system: ModelSystem,
         logger: 'BoundLogger',
-        model_index: int = -1,
     ) -> list[ElectronicState] | None:
         """
         Resolves references to the `ElectronicState` sections from the system definition of the
@@ -1259,20 +1258,12 @@ class TB(ModelMethodElectronic):
         - We gather `ElectronicState` from each relevant particle_states entry.
 
         Args:
-            model_systems (list[ModelSystem]): The list of `ModelSystem` sections.
+            model_system (ModelSystem): The `ModelSystem` section.
             logger (BoundLogger): The logger to log messages.
-            model_index (int, optional): The ModelSystem index to use. Defaults to -1 (the last).
 
         Returns:
             `list[ElectronicState] | None`: The resolved references to the `ElectronicState` sections.
         """
-        # Check that the requested ModelSystem exists
-        try:
-            model_system = model_systems[model_index]
-        except IndexError:
-            logger.warning('No ModelSystem at index %s.', model_index)
-            return None
-
         # Without a stated representative configuration and its system definition, bail out of normalization
         representative = model_system.representative_configuration
         if representative is None or representative.system_definition is None:
@@ -1338,15 +1329,14 @@ class TB(ModelMethodElectronic):
         self.type = self.resolve_type()
 
         # Resolve `orbitals_ref` from the info in the child `ModelSystem` section and the `ElectronicState` sections
-        model_systems = self.m_xpath('m_parent.model_system', dict=False)
-        if model_systems is None:
+        model_system = self.m_xpath('m_parent.model_system', dict=False)
+        if model_system is None:
             logger.warning(
                 'Could not find the `ModelSystem` sections. References to `ElectronicState` will not be resolved.'
             )
             return
-        # This normalization only considers the last `ModelSystem` (default `model_index` argument set to -1)
         orbitals_ref = self.resolve_orbital_references(
-            model_systems=model_systems, logger=logger
+            model_system=model_system, logger=logger
         )
         if orbitals_ref is not None and len(orbitals_ref) > 0 and not self.orbitals_ref:
             self.n_orbitals_per_atom = len(orbitals_ref)

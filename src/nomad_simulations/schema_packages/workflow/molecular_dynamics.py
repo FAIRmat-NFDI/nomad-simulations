@@ -1157,11 +1157,10 @@ class MolecularDynamicsResults(SerialWorkflowResults):
 
         n_traj_split = 10  # number of intervals to split trajectory into for averaging
         try:
-            n_configurations = sum(
-                len(model_system.configurations)
-                for model_system in archive.data.model_system
+            n_prune = int(
+                self._universe.trajectory.n_frames
+                / len(archive.data.model_system.configurations)
             )
-            n_prune = int(self._universe.trajectory.n_frames / n_configurations)
         except Exception:
             n_prune = 1
 
@@ -1277,11 +1276,7 @@ class MolecularDynamicsResults(SerialWorkflowResults):
         """
         try:
             data = archive.data
-            sec_systems = [
-                config
-                for model_system in data.model_system
-                for config in model_system.configurations
-            ]
+            sec_systems = data.model_system.configurations
             sec_outputs = data.outputs
         except Exception:
             logger.warning('Could not access archive data for populating output RGs')
@@ -1330,12 +1325,7 @@ class MolecularDynamicsResults(SerialWorkflowResults):
             data = archive.data
             # Use the first system definition that has sub_systems (topology).
             sec_system = next(
-                (
-                    s
-                    for model_system in data.model_system
-                    for s in model_system.system_definitions
-                    if s.sub_systems
-                ),
+                (s for s in data.model_system.system_definitions if s.sub_systems),
                 None,
             )
             sec_outputs = data.outputs
@@ -1382,12 +1372,8 @@ class MolecularDynamicsResults(SerialWorkflowResults):
 
         # Populate n_steps and trajectory references from the parsed configurations
         configurations = (
-            [
-                config
-                for model_system in archive.data.model_system
-                for config in model_system.configurations
-            ]
-            if archive.data
+            archive.data.model_system.configurations
+            if archive.data and archive.data.model_system is not None
             else []
         )
         if configurations and self.n_steps is None:

@@ -681,10 +681,10 @@ class SimulationWorkflowModel(ArchiveSection):
         # set references to initial system and method
         if (
             not self.initial_system
-            and archive.data.model_system
-            and archive.data.model_system[0].configurations
+            and archive.data.model_system is not None
+            and archive.data.model_system.configurations
         ):
-            self.initial_system = archive.data.model_system[0].configurations[0]
+            self.initial_system = archive.data.model_system.configurations[0]
         if not self.initial_method and archive.data.model_method:
             self.initial_method = archive.data.model_method[0]
 
