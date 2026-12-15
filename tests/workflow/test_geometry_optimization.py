@@ -5,7 +5,10 @@ from nomad.units import ureg
 from nomad_simulations.schema_packages.model_system import ModelSystem
 from nomad_simulations.schema_packages.outputs import Outputs, SCFSteps
 from nomad_simulations.schema_packages.properties.energies import TotalEnergy
-from nomad_simulations.schema_packages.workflow.general import EnergyConvergenceTarget
+from nomad_simulations.schema_packages.workflow.general import (
+    EnergyConvergenceTarget,
+    SimulationTask,
+)
 from nomad_simulations.schema_packages.workflow.geometry_optimization import (
     GeometryOptimization,
     GeometryOptimizationMethod,
@@ -230,7 +233,7 @@ class TestGeometryOptimization:
     def test_link_task_by_timing_no_timing_info(self, logger, archive):
         """Test that no linking occurs when timing info is missing."""
         workflow = GeometryOptimization()
-        task = Task(name='Test Task')
+        task = SimulationTask(name='Test Task')
         output = Outputs()  # No wall_start or wall_end
         outputs = [output]
         tasks = [task]
@@ -262,9 +265,15 @@ class TestGeometryOptimization:
 
         outputs = [output0, output1, output2]
 
-        task0 = Task(name='Step 0', outputs=[Link(name='Outputs', section=output0)])
-        task1 = Task(name='Step 1', outputs=[Link(name='Outputs', section=output1)])
-        task2 = Task(name='Step 2', outputs=[Link(name='Outputs', section=output2)])
+        task0 = SimulationTask(
+            name='Step 0', outputs=[Link(name='Outputs', section=output0)]
+        )
+        task1 = SimulationTask(
+            name='Step 1', outputs=[Link(name='Outputs', section=output1)]
+        )
+        task2 = SimulationTask(
+            name='Step 2', outputs=[Link(name='Outputs', section=output2)]
+        )
 
         tasks = [task0, task1, task2]
 
@@ -307,9 +316,15 @@ class TestGeometryOptimization:
 
         outputs = [output0, output1, output2]
 
-        task0 = Task(name='Step 0', outputs=[Link(name='Outputs', section=output0)])
-        task1 = Task(name='Step 1', outputs=[Link(name='Outputs', section=output1)])
-        task2 = Task(name='Step 2', outputs=[Link(name='Outputs', section=output2)])
+        task0 = SimulationTask(
+            name='Step 0', outputs=[Link(name='Outputs', section=output0)]
+        )
+        task1 = SimulationTask(
+            name='Step 1', outputs=[Link(name='Outputs', section=output1)]
+        )
+        task2 = SimulationTask(
+            name='Step 2', outputs=[Link(name='Outputs', section=output2)]
+        )
 
         tasks = [task0, task1, task2]
 
