@@ -2130,7 +2130,7 @@ class ModelSystem(System, Representation):
             if id(parent) in seen:
                 raise RuntimeError('Cycle detected in ModelSystem parent chain.')
             seen.add(id(parent))
-            node = parent
+            node = cast(ModelSystem, parent)
 
         return node
 
