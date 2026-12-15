@@ -18,7 +18,10 @@ if TYPE_CHECKING:
     from structlog.stdlib import BoundLogger
 
 from nomad_simulations.schema_packages.data_types import positive_float
-from nomad_simulations.schema_packages.model_system import ModelSystem
+from nomad_simulations.schema_packages.model_system import (
+    ModelSystem,
+    SystemDefinition,
+)
 from nomad_simulations.schema_packages.particle_state import AtomState
 from nomad_simulations.schema_packages.utils import log
 
@@ -1488,10 +1491,9 @@ class SolvationSettings(NumericalSettings):
 
     # GB/GBSA per-atom Born radii
     born_radii_system_ref = Quantity(
-        type=ModelSystem,
+        type=SystemDefinition,
         description="""
-        ModelSystem whose particle ordering the Born radii refer to. If omitted,
-        normalization should default to the last representative ModelSystem.
+        SystemDefinition whose particle ordering the Born radii refer to.
         """,
     )
 
