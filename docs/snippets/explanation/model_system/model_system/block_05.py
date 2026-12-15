@@ -1,34 +1,39 @@
-from nomad_simulations.schema_packages.model_system import ModelSystem
-from nomad_simulations.schema_packages.particle_state import AtomState
 import numpy as np
 from nomad.units import ureg
 
-# Create silicon crystal
-silicon = ModelSystem(is_representative=True)
+from nomad_simulations.schema_packages.model_system import (
+    Configuration,
+    ModelSystem,
+    SystemDefinition,
+)
+from nomad_simulations.schema_packages.particle_state import AtomState
 
-# Set cell geometry
-silicon.lattice_vectors = np.array([
-    [5.43, 0.0, 0.0],
-    [0.0, 5.43, 0.0],
-    [0.0, 0.0, 5.43]
-]) * ureg.angstrom
-silicon.periodic_boundary_conditions = [True, True, True]
+# Identity: two silicon atoms, periodic in all directions
+definition = SystemDefinition(
+    n_particles=2, periodic_boundary_conditions=[True, True, True]
+)
+for _ in range(2):
+    definition.particle_states.append(AtomState(chemical_symbol='Si'))
 
-# Add atoms
-positions = np.array([
-    [0.0, 0.0, 0.0],
-    [1.3575, 1.3575, 1.3575]
-]) * ureg.angstrom
-silicon.positions = positions
+# Structure: one configuration with cell and positions
+configuration = Configuration(
+    lattice_vectors=np.array(
+        [[0.0, 2.715, 2.715], [2.715, 0.0, 2.715], [2.715, 2.715, 0.0]]
+    )
+    * ureg.angstrom,
+    positions=np.array([[0.0, 0.0, 0.0], [1.3575, 1.3575, 1.3575]]) * ureg.angstrom,
+)
 
-for i in range(2):
-    atom = AtomState(chemical_symbol='Si')
-    silicon.particle_states.append(atom)
+# Container and the links, all stated by the producer
+silicon = ModelSystem()
+silicon.system_definitions.append(definition)
+silicon.configurations.append(configuration)
+configuration.system_definition = definition
+definition.representative_configuration = configuration
+silicon.representative_configuration = configuration
 
-# Normalization will generate symmetry info and chemical formulas
-# (archive and logger are provided by the NOMAD normalization context)
-silicon.normalize(archive, logger)
-
-# Access results
-print(f"Space group: {silicon.symmetry.space_group_number}")
-print(f"Formula: {silicon.chemical_formula.reduced}")
+# `ModelSystem.from_ase_atoms(atoms)` builds the same three linked sections.
+# After the entry is normalized:
+#   definition.type                                      -> 'bulk'
+#   definition.representative_symmetry.space_group_symbol -> 'Fd-3m'
+#   definition.chemical_formula.reduced                  -> 'Si'

@@ -15,68 +15,59 @@
 
 ## Overview
 
-The `ModelSystem` class represents the physical system that serves as input for simulation calculations in NOMAD. It provides a comprehensive description of the atomic or coarse-grained structure, including particle positions, cell geometry, symmetry information, and chemical composition.
+A `ModelSystem` holds the structures of one simulated system. It separates what a simulation keeps fixed, or changes rarely, from what changes at every step. The *system definitions* describe the identity of the particles: their states, their grouping into subsystems, bonds, charge and spin, and the periodic boundary conditions. The *configurations* describe one stored structure each, typically a frame of a trajectory or a step of an optimization: positions, velocities and the cell. A system definition varies slowly compared to the configurations that reference it; most runs have one definition and many configurations, and a run whose composition changes, such as a grand-canonical simulation with particle insertions, has one definition per composition.
 
 For complete field-level structure, see the schema navigation references above.
 
-`ModelSystem` combines two fundamental capabilities: geometric representation (from the `Representation` class) and hierarchical navigation (from the `System` class). This means each model system has direct access to its geometric data (lattice vectors, particle positions, periodic boundary conditions) while also supporting navigation through subsystem hierarchies and alternative geometric views.
+```text
+Simulation
+└── model_system[]: ModelSystem
+    ├── system_definitions[]: SystemDefinition
+    │     particle_states[], sub_systems[], periodic_boundary_conditions,
+    │     representative_configuration ──► Configuration
+    ├── configurations[]: Configuration
+    │     positions, velocities, step, lattice_vectors, representations[],
+    │     system_definition ──► SystemDefinition
+    └── representative_configuration ──► Configuration
+```
 
-A `ModelSystem` can represent various types of systems: bulk crystals, surfaces, molecules, clusters, or complex hierarchical structures.
+## Links
 
-## Key Design Features
+Three references connect the sections. `Configuration.system_definition` names the system definition that holds the identity of the configuration's particles. `SystemDefinition.representative_configuration` names the configuration from which the structure-dependent properties of the definition (type, dimensionality, symmetry) are determined. `ModelSystem.representative_configuration` names the configuration that stands for the entry, for example in search.
 
-**Direct Property Access**: `ModelSystem` provides immediate access to geometric properties like `lattice_vectors`, `positions`, and `periodic_boundary_conditions` without requiring navigation through nested subsections. This reflects the fact that a model system fundamentally is a geometric entity.
+The producer of the archive, usually a parser, states every link, including in an entry with a single configuration. An unset link means that it could not be parsed or inferred: the schema does not fall back to the first or last section, and the properties that depend on an unset link stay unset. Readers use the references directly.
 
-**Hierarchical Navigation**: Systems can be nested through the `sub_systems` subsection, enabling the description of complex structures like interfaces, heterostructures, or active sites within bulk materials. This navigation happens vertically through the system hierarchy, with each subsystem being itself a complete `ModelSystem`.
+The order of `particle_states` is the particle order of the system definition. Every configuration that references it through `Configuration.system_definition` lists its `positions`, `velocities` and `fractional_coordinates` in that order, and subsystems select particles through `particle_indices` into the same order.
 
-**Alternative Representations**: Each `ModelSystem`, at any level of the hierarchy, can have alternative geometric views (primitive cells, conventional cells, supercells) stored in the `representations` subsection. This provides lateral navigation to different geometric perspectives of the same physical system without changing your position in the hierarchy.
+## System Definitions
 
-**Automatic Normalization**: When `is_representative=True`, the normalization process automatically generates symmetry information, chemical formulas, primitive/conventional cell representations, and system classification (bulk, surface, molecule, etc.).
-
-## Key Components
-
-### Geometric and Structural Properties (via Representation)
-
-The `ModelSystem` inherits all geometric properties from the `Representation` base class, providing direct access to:
-
-- **Cell geometry**: `lattice_vectors`, `periodic_boundary_conditions`
-- **Particle positions**: `positions` (Cartesian coordinates), `fractional_coordinates` (relative to lattice vectors)
-- **Symmetry information**: `wyckoff_letters`, `equivalent_atoms`
-- **Geometric measures**: `volume`, `area`, `length`
-
-All geometric data follows a simple convention: values are expressed in an implicit Cartesian coordinate system (x, y, z). The frame itself is not stored—it's just the convention used to interpret the numbers.
-
-See [Representation Architecture](representation.md) for detailed documentation of coordinate systems, these properties, and the design philosophy behind the unified architecture.
-
-### Particle States
-
-The `particle_states` subsection contains `ParticleState` instances (typically `AtomState` for atomic systems) that describe each particle or group of particles in the system:
+The `particle_states` subsection contains `ParticleState` instances (typically `AtomState` for atomic systems), one per particle:
 
 ```python
 --8<-- "snippets/explanation/model_system/model_system/block_01.py"
 ```
 
-The order of `particle_states` is the particle order of the system definition. Every configuration that references it through `Configuration.system_definition` lists its `positions`, `velocities` and `fractional_coordinates` in that order, and subsystems select particles through `particle_indices` into the same order.
-
 Each `AtomState` can include electronic structure information through the `electronic_state` field. See [Electronic States](electronic_states.md) for details on describing electronic configurations.
+
+The periodic boundary conditions belong to the system definition and apply to every configuration that references it; those configurations then need `lattice_vectors`.
+
+## Configurations
+
+A configuration stores the Cartesian `positions` and, where available, the `velocities` and the source `step`, together with its cell: `lattice_vectors`, the derived extents (`volume`, `area`, `length`) and `fractional_coordinates`. All geometric data is expressed in an implicit Cartesian coordinate system (x, y, z); the frame itself is not stored. Symmetry reported by the simulation code is kept in `parsed_symmetry`. See [Representation Architecture](representation.md) for the coordinate conventions.
 
 ### Alternative Representations
 
-The `representations` subsection stores `AlternativeRepresentation` instances that provide different geometric views of the same physical system:
+The `representations` subsection of a configuration stores `AlternativeRepresentation` instances, which give other cells of the same structure:
 
 ```python
 --8<-- "snippets/explanation/model_system/model_system/block_02.py"
 ```
 
-Common use cases include:
+Common use cases are primitive cells with minimal volume, conventional cells following crystallographic standards, and supercells. For bulk systems, normalization adds the primitive and conventional cells to the representative configuration.
 
-- Primitive cells with minimal volume
-- Conventional cells following crystallographic standards
-- Supercells for defect calculations or large-scale simulations
+## Symmetry Information
 
-### Symmetry Information
-
-The `symmetry` subsection contains a `Symmetry` instance that describes the space group, point group, and Bravais lattice of the system. This information is typically populated automatically during normalization through integration with the MatID symmetry analyzer:
+The `representative_symmetry` subsection of a system definition describes the space group, point group and Bravais lattice of its representative configuration. It is populated during normalization through the MatID symmetry analyzer:
 
 ```python
 --8<-- "snippets/explanation/model_system/model_system/block_03.py"
@@ -86,32 +77,25 @@ The symmetry analysis is governed by a single precision parameter, the plugin co
 
 The same `symmetry_tolerance` is reused by the SeeKpath high-symmetry k-point resolution in `KSpace` (see [Numerical Settings](../../schema/numerical_settings.md)). Sharing one value ensures that the k-points and the stored `bravais_lattice` are derived at the same tolerance and therefore classify the structure consistently; if it is retuned, both move together.
 
-### Chemical Formulas
+## Chemical Formulas
 
-The `chemical_formula` subsection contains a `ChemicalFormula` instance providing various representations of the system's composition:
+The `chemical_formula` subsection of a root system definition contains a `ChemicalFormula` instance with the composition in several notations (reduced, Hill, anonymous, descriptive). It is generated during normalization from the particle states.
 
-- Reduced formula (e.g., "SiO2")
-- Hill notation
-- Anonymous formula (e.g., "A2B")
-- Descriptive formula
+## Hierarchical Sub-systems
 
-These are generated automatically during normalization based on the particle states.
-
-### Hierarchical Sub-systems
-
-The `sub_systems` subsection enables description of hierarchical compositions where a system contains other systems as components. This provides vertical navigation through the physical decomposition of the system:
+The `sub_systems` subsection of a system definition describes compositions where a system contains other systems as components:
 
 ```python
 --8<-- "snippets/explanation/model_system/model_system/block_04.py"
 ```
 
-Parent-child relationships are defined by nesting `ModelSystem` sections in
+Parent-child relationships are defined by nesting `SystemDefinition` sections in
 `sub_systems`, not by their names, branch labels, or bonds. A subsystem's
 `particle_indices` identifies its particles using zero-based indices into the
-root system's particle arrays, even when the subsystem is nested several levels
-deep. These are not indices relative to its immediate parent. Each subsystem can
-also have alternative geometric views in `representations`; those views do not
-add levels to the subsystem tree.
+root definition's particle order, even when the subsystem is nested several levels
+deep. These are not indices relative to its immediate parent. Subsystems have no
+positions of their own: their positions are selected from the configurations that
+reference the root definition.
 
 ### Hierarchy and Composition Behavior
 
@@ -122,7 +106,7 @@ available structural and topology information. It chooses which components to
 represent, their parent-child relationships, particle membership, and names.
 For example, a molecular simulation parser may use molecule groups, individual
 molecules, monomer groups, and individual monomers. These levels are a parser
-convention, not a fixed hierarchy required by `ModelSystem`.
+convention, not a fixed hierarchy required by `SystemDefinition`.
 
 Use `name` to identify the component and `branch_label` to describe its role in
 the hierarchy, such as `molecule` or `molecule_group`. Repeated components can
@@ -151,11 +135,12 @@ normalizer does not insert them.
 
 #### Schema Normalization Responsibilities
 
-`Simulation.normalize()` visits each root in `model_system` and its descendants.
-It sets `branch_depth` from the nesting, starting at zero for the root, and fills
-missing `composition_formula` values. It does not create, merge, reorder, or
-rename subsystems. This hierarchy pass is separate from the representative-system
-geometry, symmetry, and chemical-formula analysis in `ModelSystem.normalize()`.
+`Simulation.normalize()` visits each root system definition of every `ModelSystem`
+and its descendants. It sets `branch_depth` from the nesting, starting at zero for
+the root, and fills missing `composition_formula` values. It does not create, merge,
+reorder, or rename subsystems. This hierarchy pass is separate from the chemical
+formula in `SystemDefinition.normalize()` and from the structural analysis in
+`ModelSystem.normalize()`.
 
 The default composition convention is:
 
@@ -189,16 +174,13 @@ atomic identities.
 
 ## Derived Behavior During Normalization
 
-When `is_representative=True`, normalization enriches a `ModelSystem` with derived information that is expected from a complete structural description.
+Normalization enriches the sections with derived information, in the order of the NOMAD traversal, which normalizes children before their parents:
 
-This includes:
+1. `SystemDefinition.normalize()` validates the subsystem indices and creates the chemical formulas of each root definition with atomic particle states.
+2. `ModelSystem.normalize()` checks every configuration against its system definition (number of positions against number of particles, lattice vectors against periodic boundary conditions) and warns about mismatches. For each root definition with atomic particle states and a representative configuration, it then determines `type` and `dimensionality`, and for bulk systems the `representative_symmetry` together with the primitive and conventional cells and the local symmetry of the representative configuration. A representative configuration outside the `ModelSystem` is skipped with a warning.
+3. `Simulation.normalize()` sets `branch_depth` and `composition_formula` along the subsystem trees.
 
-1. **Validated particle-state organization**: particle-state information is checked and arranged consistently.
-2. **System type and dimensionality**: the system is classified as bulk, surface, molecule, and so on, together with its effective dimensionality.
-3. **Symmetry information and standard cells**: bulk systems can gain symmetry metadata together with primitive and conventional cell representations.
-4. **Chemical formulas**: composition summaries are derived from the populated particle states.
-
-These derived results depend on the structural data already present in the archive. For example, symmetry analysis depends on valid geometry, and chemical formulas depend on the available particle-state information.
+These results depend on the data and links already present in the archive. Normalization does not change any link.
 
 See [Normalization](../../schema_development/normalize.md) for more details on the normalization system across NOMAD simulations schema.
 
@@ -224,21 +206,20 @@ See [Normalization](../../schema_development/normalize.md) for more details on t
 
 ## Key Quantities for Reading ModelSystem Data
 
-**`is_representative` (boolean)**: Indicates whether this `ModelSystem` undergoes full normalization, including symmetry analysis and formula generation. It is typically `True` for the primary system description and `False` for sub-systems or intermediate calculations.
+**`representative_configuration` (reference)**: On `ModelSystem`, the configuration that stands for the entry; on `SystemDefinition`, the configuration from which its type, dimensionality and symmetry are determined.
 
-**`type` (string)**: Describes the role of this system in the context of hierarchical compositions. Common values include:
+**`type` (string)**: Classification of a system definition, determined on its representative configuration. Common values include:
 
 - `'bulk'`: Three-dimensionally periodic crystal
 - `'surface'`: Two-dimensionally periodic surface or slab
 - `'molecule / cluster'`: Zero-dimensional molecular or cluster system
-- `'active_atom'`: Specific atoms involved in a chemical reaction or property
-- `'region'`: A spatial region within a larger system
+- `'active_atom'`: Specific atoms involved in a chemical reaction or property, set by the producer on a subsystem
 
 **`name` (string)**: Producer-supplied component name. The default composition of its parent counts immediate children with the same name together.
 
 **`branch_label` (string)**: Producer-supplied label describing the component's role in the hierarchy, for example `molecule` or `molecule_group`. It does not establish parentage and is used as a composition fallback only when `name` is absent.
 
-**`branch_depth` (integer)**: Depth of this system in the hierarchical tree (0 for root, 1 for direct children, etc.).
+**`branch_depth` (integer)**: Depth of a system definition in the hierarchical tree (0 for root, 1 for direct children, etc.).
 
 ## Related Pages
 
