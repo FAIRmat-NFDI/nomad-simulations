@@ -324,14 +324,15 @@ class ElectronicDensityOfStates(DOSProfile):
             (Optional[float]): The normalization factor.
         """
         logger = self.resolve_normalization_factor.__annotations__['logger']
-        model_system = get_sibling_section(
+        configuration = get_sibling_section(
             section=self, sibling_section_name='model_system_ref', logger=logger
         )
-        if model_system is None:
+        if configuration is None or configuration.system_definition is None:
             logger.warning(
-                'Could not resolve the referenced `ModelSystem` in the `Outputs`.'
+                'Could not resolve the system definition of the referenced `Configuration` in the `Outputs`.'
             )
             return None
+        model_system = configuration.system_definition
 
         # Instead of self.m_parent, use model_system for particle_states
         if (
@@ -339,7 +340,7 @@ class ElectronicDensityOfStates(DOSProfile):
             or len(model_system.particle_states) == 0
         ):
             logger.warning(
-                'Could not resolve the `particle_states` from the referenced ModelSystem.'
+                'Could not resolve the `particle_states` from the referenced SystemDefinition.'
             )
             return None
 

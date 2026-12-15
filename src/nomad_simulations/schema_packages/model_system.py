@@ -39,7 +39,7 @@ from nomad.config import config
 from nomad.datamodel.context import Context
 from nomad.datamodel.data import ArchiveSection
 from nomad.datamodel.metainfo.basesections.v2 import System
-from nomad.metainfo import MEnum, Quantity, SectionProxy, SubSection
+from nomad.metainfo import MEnum, Quantity, Reference, SectionProxy, SubSection
 from nomad.metainfo.metainfo import Section
 from nomad.units import ureg
 
@@ -386,9 +386,9 @@ class LocalSymmetry(ArchiveSection):
         super().normalize(archive, logger)
 
         parent = self.m_parent
-        if not isinstance(parent, Representation):
+        if not isinstance(parent, Representation | Configuration):
             logger.warning(
-                'LocalSymmetry parent is not a Representation → validation skipped.'
+                'LocalSymmetry parent is not a Configuration or Representation → validation skipped.'
             )
             return
 
@@ -520,7 +520,7 @@ class LocalCrystalSymmetry(LocalSymmetry):
 
 class GlobalSymmetry(ArchiveSection):
     """
-    A base section specifying the global symmetry of the corresponding `ModelSystem` at large,
+    A base section specifying the global symmetry of the corresponding `SystemDefinition` or `Configuration` at large,
     which can be used for categorization and lookup. It does not define local, site-specific symmetry.
     """
 
@@ -532,7 +532,7 @@ class GlobalCrystalSymmetry(GlobalSymmetry):
     This section stores crystallographic symmetry information extracted from the atomic structure,
     including space group identifiers, Bravais lattice type, and structural prototype classifications.
 
-    Note: this information can be extracted via normalization using the MatID package, if `ModelSystem`
+    Note: this information can be extracted via normalization using the MatID package, if a representative `Configuration`
     is specified.
     """
 
@@ -981,16 +981,16 @@ class GlobalCrystalSymmetry(GlobalSymmetry):
         return cell_section
 
     def resolve_bulk_symmetry(
-        self, model_system: 'ModelSystem', logger: 'BoundLogger'
+        self, configuration_section: 'Configuration', logger: 'BoundLogger'
     ) -> 'tuple[AlternativeRepresentation | None, AlternativeRepresentation | None]':
         """
         Resolves the symmetry of the material being simulated using MatID and the
-        originally parsed data under ModelSystem. It generates two other
+        originally parsed data of a `Configuration`. It generates two other
         `AlternativeRepresentation` sections (the primitive and standardized cells), as well as populating
-        the `Symmetry` section and updating the ModelSystem with Wyckoff and equivalent atoms data.
+        the `Symmetry` section and updating the configuration with Wyckoff and equivalent atoms data.
 
         Args:
-            model_system (ModelSystem): The `ModelSystem` section that the symmetry
+            configuration_section (Configuration): The `Configuration` section that the symmetry
             uses in MatID.SymmetryAnalyzer().
             logger (BoundLogger): The logger to log messages.
         Returns:
@@ -998,7 +998,7 @@ class GlobalCrystalSymmetry(GlobalSymmetry):
         """
         symmetry = {}
         try:
-            ase_atoms = model_system.to_ase_atoms(
+            ase_atoms = configuration_section.to_ase_atoms(
                 representation_index=None, logger=logger
             )
             symmetry_analyzer = SymmetryAnalyzer(
@@ -1052,7 +1052,7 @@ class GlobalCrystalSymmetry(GlobalSymmetry):
                 f'Could not extract analysis transformation data from symmetry dataset: {e}'
             )
 
-        # Populating the ModelSystem local_symmetry information
+        # Populating the Configuration local_symmetry information
         # Conventional-cell Wyckoff multiplicity map for the original cell's site multiplicities;
         # the primitive/conventional representations below self-compute their own.
         multiplicity_map = self._conventional_multiplicity_map(symmetry_analyzer)
@@ -1060,15 +1060,17 @@ class GlobalCrystalSymmetry(GlobalSymmetry):
         original_wyckoff = symmetry_analyzer.get_wyckoff_letters_original()
         original_equivalent_atoms = symmetry_analyzer.get_equivalent_atoms_original()
 
-        if not model_system.local_symmetry:
-            model_system.local_symmetry = LocalCrystalSymmetry()
+        if not configuration_section.local_symmetry:
+            configuration_section.local_symmetry = LocalCrystalSymmetry()
 
-        model_system.local_symmetry.wyckoff_letters = original_wyckoff
-        model_system.local_symmetry.equivalent_atoms = original_equivalent_atoms
+        configuration_section.local_symmetry.wyckoff_letters = original_wyckoff
+        configuration_section.local_symmetry.equivalent_atoms = (
+            original_equivalent_atoms
+        )
 
         # Site multiplicities are the intrinsic (conventional-cell) Wyckoff multiplicities,
         # mapped from the wyckoff letters, so they are invariant under the choice of input cell.
-        model_system.local_symmetry.site_multiplicities = (
+        configuration_section.local_symmetry.site_multiplicities = (
             self._intrinsic_site_multiplicities(multiplicity_map, original_wyckoff)
         )
 
@@ -1083,7 +1085,7 @@ class GlobalCrystalSymmetry(GlobalSymmetry):
                 if site_syms is not None:
                     # Convert to list and strip leading dots from symbols (e.g., '.3m' -> '3m')
                     # The dots are used by spglib but not standard in Hermann-Mauguin notation
-                    model_system.local_symmetry.site_symmetries = [
+                    configuration_section.local_symmetry.site_symmetries = [
                         sym.lstrip('.') if isinstance(sym, str) else sym
                         for sym in site_syms
                     ]
@@ -1144,26 +1146,34 @@ class GlobalCrystalSymmetry(GlobalSymmetry):
     def normalize(self, archive: 'EntryArchive', logger: 'BoundLogger') -> None:
         super().normalize(archive, logger)
 
-        # Get the parent ModelSystem
-        model_system = self.m_parent
-        if not isinstance(model_system, ModelSystem):
+        # Get the parent SystemDefinition and its representative configuration
+        definition = self.m_parent
+        if not isinstance(definition, SystemDefinition):
             logger.warning(
-                'Parent is not a ModelSystem → symmetry normalization skipped.'
+                'Parent is not a SystemDefinition → symmetry normalization skipped.'
+            )
+            return
+        representative = definition.representative_configuration
+        if representative is None:
+            logger.warning(
+                'SystemDefinition has no representative_configuration → symmetry normalization skipped.'
             )
             return
 
         # TODO : the following is a temporary fix, and it might break again
         # when there are systems with deeper hierarchies.
-        if model_system.m_parent is not None and model_system.type == 'bulk':
-            # Adding the newly calculated primitive and conventional cells to the ModelSystem
+        if definition.m_parent is not None and definition.type == 'bulk':
+            # Adding the newly calculated primitive and conventional cells to the representative configuration
             (
                 primitive_cell,
                 conventional_cell,
-            ) = self.resolve_bulk_symmetry(model_system=model_system, logger=logger)
+            ) = self.resolve_bulk_symmetry(
+                configuration_section=representative, logger=logger
+            )
             if primitive_cell:
-                model_system.representations.append(primitive_cell)
+                representative.representations.append(primitive_cell)
             if conventional_cell:
-                model_system.representations.append(conventional_cell)
+                representative.representations.append(conventional_cell)
 
 
 # Backward compatibility alias
@@ -1172,7 +1182,7 @@ Symmetry = GlobalCrystalSymmetry
 
 class ChemicalFormula(ArchiveSection):
     """
-    A base section used to store the chemical formulas of a `ModelSystem` in different formats.
+    A base section used to store the chemical formulas of a `SystemDefinition` in different formats.
     """
 
     descriptive = Quantity(
@@ -1228,7 +1238,7 @@ class ChemicalFormula(ArchiveSection):
 
     def resolve_chemical_formulas(self, formula: Formula) -> None:
         """
-        Resolves the chemical formulas of the `ModelSystem` in different formats.
+        Resolves the chemical formulas of the `SystemDefinition` in different formats.
 
         Args:
             formula (Formula): The Formula object from NOMAD atomutils containing the chemical formulas.
@@ -1251,81 +1261,45 @@ setattr(
 )
 
 
-class ModelSystem(System, Representation):
+class SystemDefinition(System):  # SlowVaryingModel
     """
-    Model system used as an input for simulating the material.
+    Identity of the simulated particles: their states, their grouping into subsystems,
+    bonds, formulas, charge and spin, together with the periodic boundary conditions.
 
-    Particle positions are held at the top level in the quantity "positions"
-    and more detailed per‐particle information, e.g., electronic state information,
-    are stored in the subsection "particle_states". Parsers may populate generic
-    `ParticleState` entries or specialized subclasses such as `AtomState` and
-    `CGBeadState`. ModelSystem normalization does not reassign between these types.
-
-    Downstream subsystems refer to particles via `particle_indices`.
+    A system definition varies slowly compared to the configurations that reference it,
+    at worst as often. Several configurations normally reference the same system
+    definition; a run whose composition changes has several. The order of
+    `particle_states` matches the order of `positions` in every configuration that
+    references this system definition.
 
     Definitions:
-        - `name` refers to all the verbose and user-dependent naming in ModelSystem,
-        - `type` refers to the type of the ModelSystem (atom, bulk, surface, etc.),
-        - `dimensionality` refers to the dimensionality of the ModelSystem (0, 1, 2, 3),
+        - `name` refers to all the verbose and user-dependent naming of the system,
+        - `type` refers to the type of the system (atom, bulk, surface, etc.),
+        - `dimensionality` refers to the dimensionality of the system (0, 1, 2, 3).
 
-    If the ModelSystem `is_representative`, proceeds with normalization. The time evolution of the
-    ModelSystem is stored in a `list` format under `Simulation`, and for each element of that list,
-    `time_step` can be defined.
+    `type`, `dimensionality` and `representative_symmetry` are determined by the
+    normalizer on the configuration in `representative_configuration`, which the parser
+    states. If it is unset, they stay unset.
 
-    It is composed of the sub-sections:
-        - `Representation` containing alternative representations of the system
-        - `GlobalSymmetry` containing the global symmetry information for bulk ModelSystem,
-        - `ChemicalFormula` containing the information of the chemical formulas in different
-        formats.
+    This class nests over itself (with the section proxy in `sub_systems`) to define
+    parent-child system trees. The quantities `branch_label`, `branch_depth`,
+    `particle_indices`, and `bond_list` are used to define the parent-child tree.
 
-    This class nests over itself (with the section proxy in `sub_systems`) to define different
-    parent-child system trees. The quantities `branch_label`, `branch_depth`, `particle_indices`,
-    and `bond_list` are used to define the parent-child tree.
-
-    See the [ModelSystem documentation](https://nomad-lab.eu/prod/v1/staging/docs/howto/customization/plugins_dev.html)
-    for comprehensive usage examples, design philosophy, and integration patterns.
-
-    The normalization within ModelSystem.normalize() proceeds in the following order:
+    The normalization within `SystemDefinition.normalize()` proceeds in the following order:
         1. Parent System normalization
         2. Subsystem validation
-        3. System type and dimensionality resolution (if representative and atomic)
-        4. Symmetry section creation and normalization (for bulk systems)
-        5. ChemicalFormula section creation and normalization
-
-    Note: Other normalizations (ParticleState, ElectronicState, etc.) are handled automatically
-    by NOMAD's normalization system when their respective sections are processed.
-
-    Examples for the parent-child hierarchical trees:
-
-        - Example 1, a crystal Si has: 2 alternative Representation sections (named 'primitive'
-        and 'conventional'), 1 Symmetry section, and 0 nested ModelSystem trees. The original
-        representation data is stored directly on the ModelSystem instance itself.
-
-        - Example 2, an heterostructure Si/GaAs has: 1 parent ModelSystem section (for
-        Si/GaAs together) and 2 nested child ModelSystem sections (for Si and GaAs); each
-        child has 2 alternative Representation sections and 1 Symmetry section. The parent
-        ModelSystem section could also have 2 alternative Representation sections and 1
-        Symmetry section (if it is possible to extract them).
-
-        - Example 3, a solution of C800H3200Cu has: 1 parent ModelSystem section (for
-        800*(CH4)+Cu) and 2 nested child ModelSystem sections (for CH4 and Cu). Each system
-        stores its cell data directly via Representation inheritance.
-
-        - Example 4, a passivated surface GaAs-CO2 has --> similar to the example 2.
-
-        - Example 5, a passivated heterostructure Si/(GaAs-CO2) has: 1 parent ModelSystem
-        section (for Si/(GaAs-CO2)), 2 child ModelSystem sections (for Si and GaAs-CO2),
-        and 2 additional children sections in one of the children (for GaAs and CO2). The number
-        of Cell and Symmetry sections can be inferred using a combination of example
-        2 and 3.
+        3. ChemicalFormula section creation and normalization (root, atomic systems)
+        4. System type and dimensionality resolution on the representative configuration
+        5. Symmetry section creation and normalization (for bulk systems)
     """
 
-    normalizer_level = 0
+    # Normalized after the sibling configurations, so that the representative one is final.
+    normalizer_level = 1
 
     name = Quantity(
         type=str,
         description="""
-        Any verbose naming refering to the ModelSystem. Can be left empty if it is a simple
+        Any verbose naming refering to the system. Can be left empty if it is a simple
         crystal or it can be filled up. For example, an heterostructure of graphene (G) sandwiched
         in between hexagonal boron nitrides (hBN) slabs could be named 'hBN/G/hBN'.
         """,
@@ -1348,7 +1322,8 @@ class ModelSystem(System, Representation):
             'unavailable',
         ),
         description="""
-        Type of the system (atom, bulk, surface, etc.) which is determined by the normalizer.
+        Type of the system (atom, bulk, surface, etc.) which is determined by the normalizer
+        on the representative configuration.
         """,
     )
 
@@ -1356,51 +1331,42 @@ class ModelSystem(System, Representation):
         type=np.int32,
         description="""
         Dimensionality of the system: 0, 1, 2, or 3 dimensions. For atomistic systems this
-        is automatically evaluated by using the topology-scaling algorithm:
+        is automatically evaluated on the representative configuration by using the
+        topology-scaling algorithm:
 
             https://doi.org/10.1103/PhysRevLett.118.106101.
         """,
     )
 
-    # TODO improve on the definition and usage
-    is_representative = Quantity(
-        type=bool,
-        default=False,
+    representative_configuration = Quantity(
+        type=Reference(SectionProxy('Configuration')),
         description="""
-        If the model system section is the one representative of the computational simulation.
-        Defaults to False. A parser chooses the representative system by flagging it. If
-        none are flagged, the representative system defaults to the last system; if several
-        are, it is corrected to the last flagged one. `Simulation.normalize()` enforces
-        this. If set to True,
-        the `ModelSystem.normalize()` function is ran (otherwise, it is not).
-        """,
-    )  # TODO: remove, as main ModelSystem is now representative by default
-
-    # ? Check later when implementing `Outputs` if this quantity needs to be extended
-    time_step = Quantity(
-        type=np.int32,
-        description="""
-        Specific time snapshot of the ModelSystem. The time evolution is then encoded
-        in a list of ModelSystems under Computation where for each element this quantity defines
-        the time step.
+        Configuration on which the structure-dependent properties of this system
+        definition (`type`, `dimensionality`, `representative_symmetry`) are determined.
+        Stated by the parser; unset means unknown.
         """,
     )
 
-    symmetry = SubSection(sub_section=GlobalSymmetry.m_def)
+    representative_symmetry = SubSection(
+        sub_section=GlobalSymmetry.m_def,
+        description="""
+        Symmetry of the representative configuration, determined by the normalizer.
+        """,
+    )
 
     chemical_formula = SubSection(sub_section=ChemicalFormula.m_def)
 
     branch_label = Quantity(
         type=str,
         description="""
-        Label of the specific branch in the hierarchical `ModelSystem` tree.
+        Label of the specific branch in the hierarchical `SystemDefinition` tree.
         """,
     )
 
     branch_depth = Quantity(
         type=np.int32,
         description="""
-        Index refering to the depth of a branch in the hierarchical `ModelSystem` tree.
+        Index refering to the depth of a branch in the hierarchical `SystemDefinition` tree.
         """,
     )
 
@@ -1409,7 +1375,7 @@ class ModelSystem(System, Representation):
         shape=['*'],
         description="""
         Global indices of the particles that belong to this subsystem,
-        counted from the representative (top-level) ModelSystem.
+        counted from the root `SystemDefinition`.
 
         **Example (SrTiO_3 primitive cell)**
         parent particle_states   : ['Sr', 'Ti', 'O', 'O', 'O']  # → indices 0-4
@@ -1421,33 +1387,7 @@ class ModelSystem(System, Representation):
     n_particles = Quantity(
         type=np.int32,
         description="""
-        Number of particles in the simulation.
-        """,
-    )
-
-    # positions is defined in ModelSystem (not Representation) because it represents the fixed
-    # Cartesian positions of the top-level particles. Alternative representations can have
-    # different lattice_vectors and fractional_coordinates, but they all describe the same
-    # top-level particle positions. Subsystems reference these positions via particle_indices.
-    positions = Quantity(
-        type=np.float64,
-        shape=['*', 3],
-        unit='meter',
-        description="""
-        Cartesian coordinates of all particles in the system. Values are expressed in an implicit
-        Cartesian coordinate system with axes ordered as (x, y, z). The orientation of this
-        frame is determined by the simulation code or parser that generates the data.
-        All subsystems reference these positions via particle_indices.
-        """,
-    )
-
-    velocities = Quantity(
-        type=np.float64,
-        shape=['*', 3],
-        unit='meter / second',
-        description="""
-        Velocities of the particles: I.e., the change in cartesian coordinates of the
-        particle position with time.
+        Number of particles in the system.
         """,
     )
 
@@ -1507,6 +1447,16 @@ class ModelSystem(System, Representation):
         """,
     )
 
+    periodic_boundary_conditions = Quantity(
+        type=bool,
+        shape=[3],
+        description="""
+        Denotes whether periodic boundary conditions are applied. Runs over each axis.
+        Applies to every configuration that references this system definition; those
+        configurations need `lattice_vectors`.
+        """,
+    )
+
     electronic_state = SubSection(
         section_def=ElectronicState.m_def,
         description="""
@@ -1519,8 +1469,9 @@ class ModelSystem(System, Representation):
         section_def=ParticleState.m_def,
         repeats=True,
         description="""
-        Particle state for each particle comprising the `ModelSystem`.
-        This is a list of `n_particles` elements and the order matches that of `positions`.
+        Particle state for each particle comprising the system.
+        This is a list of `n_particles` elements and the order matches that of `positions`
+        in every configuration that references this system definition.
 
             Example
             -------
@@ -1534,90 +1485,11 @@ class ModelSystem(System, Representation):
         """,
     )
 
-    representations = SubSection(
-        sub_section=AlternativeRepresentation.m_def,
-        repeats=True,
-        description="""
-        Alternative representations of the original model system, e.g., in a different simulation box or crystal cell.
-        """,
-    )
-
-    sub_systems = SubSection(sub_section=SectionProxy('ModelSystem'), repeats=True)
+    sub_systems = SubSection(sub_section=SectionProxy('SystemDefinition'), repeats=True)
 
     def __init__(self, m_def: 'Section' = None, m_context: 'Context' = None, **kwargs):
         super().__init__(m_def, m_context, **kwargs)
         self._cache: dict[str, Any] = {}
-
-    @log(exc_msg='Failed to extract geometric-space data from ASE cell')
-    def get_geometric_space_for_cell(self) -> None:
-        """
-        Get the real space parameters for the cell using ASE.
-        """
-        logger = self.get_geometric_space_for_cell.__annotations__['logger']
-
-        atoms = self.to_ase_atoms(
-            representation_index=0 if self.representations else None, logger=logger
-        )
-        if atoms is None:
-            return  # parent already logged the problem
-
-        cell = atoms.get_cell()
-        if self.representations and len(self.representations) > 0:
-            cell_section = self.representations[0]
-            cell_section.volume = cell.volume * ureg.angstrom**3
-
-    def compute_fractional_coordinates(
-        self,
-        positions: np.ndarray | None = None,
-        lattice_vectors: np.ndarray | None = None,
-    ) -> np.ndarray | None:
-        """
-        Compute fractional coordinates from Cartesian positions and lattice vectors
-        by solving: fractional = positions @ inv(lattice_vectors.T)
-
-        Args:
-            `positions`: Cartesian positions in the implicit frame (N x 3 array). If `None`, uses self.positions.
-            `lattice_vectors`: Lattice vectors as 3x3 matrix (rows are vectors a,b,c). If `None`, uses self.lattice_vectors.
-
-        Returns:
-            Fractional coordinates (N x 3 array) or `None` if computation fails.
-        """
-        # TODO: Extend support to 2D and 1D systems by handling reduced-dimension lattice vectors appropriately.
-        # Use instance attributes if not provided
-        if positions is None:
-            if self.positions is None:
-                return None
-            positions = (
-                self.positions.magnitude
-                if hasattr(self.positions, 'magnitude')
-                else self.positions
-            )
-
-        if lattice_vectors is None:
-            if self.lattice_vectors is None:
-                return None
-            lattice_vectors = (
-                self.lattice_vectors.magnitude
-                if hasattr(self.lattice_vectors, 'magnitude')
-                else self.lattice_vectors
-            )
-
-        # Check for degenerate cell  #? move to a separate utility function
-        try:
-            cell_volume = np.linalg.det(lattice_vectors)
-            # Use a relative threshold instead of absolute since values can be in different units
-            if abs(cell_volume) < 1e-50:
-                return None
-
-            # Compute fractional coordinates: fractional = positions @ inv(lattice_vectors)
-            # This solves: positions = fractional @ lattice_vectors
-            # (lattice_vectors rows are the basis vectors a, b, c)
-            inv_lattice = np.linalg.inv(lattice_vectors)
-            fractional = positions @ inv_lattice
-
-            return fractional
-        except (np.linalg.LinAlgError, ValueError):
-            return None
 
     # TODO this could be wrong if executed before normalization
     def is_atomic(self) -> bool:
@@ -1716,193 +1588,11 @@ class ModelSystem(System, Representation):
         self._cache['symbols'] = symbols
         return symbols
 
-    @log
-    def to_structure_tuple(
-        self, representation_index: int | None = None
-    ) -> tuple[list, list, list] | None:
-        """
-        Build the ``(cell, scaled_positions, atomic_numbers)`` tuple consumed by
-        spglib and SeeKpath directly from the schema, without an ASE round-trip.
-
-        The cell (in angstrom) is taken from ``representations[representation_index]``
-        when an index is given, otherwise from the top-level ``lattice_vectors``.
-        Positions are the top-level Cartesian ``positions`` expressed in fractional
-        coordinates of that cell. Returns ``None`` if the labels are not all valid
-        chemical symbols, the cell or positions are missing, or conversion fails.
-
-        Args:
-            representation_index: Index of the alternative representation to use.
-            logger: Logger used for extraction and conversion diagnostics.
-        """
-        logger = self.to_structure_tuple.__annotations__['logger']
-        atomic_numbers, positions, lattice_vectors, _ = (
-            self.extract_cartesian_structure(
-                representation_index=representation_index,
-                logger=logger,
-            )
-        )
-        if atomic_numbers is None or positions is None or lattice_vectors is None:
-            return None
-        scaled_positions = np.linalg.solve(lattice_vectors.T, positions.T).T
-        return lattice_vectors.tolist(), scaled_positions.tolist(), atomic_numbers
-
-    @log(default=(None, None, None, None))
-    def extract_cartesian_structure(
-        self,
-        representation_index: int | None = None,
-        return_symbols: bool = False,
-    ) -> tuple[list, list, list, list] | tuple[None, None, None, None]:
-        """Extract structural information for ASE (to_ase_atoms), spglib, and SeeKpath.
-
-        Args:
-            representation_index: Index of the alternative representation to use for cell geometry.
-                                 - None (default): Uses the original cell data directly from ModelSystem
-                                   (lattice_vectors, periodic_boundary_conditions)
-                                 - int: Uses the alternative representation at ModelSystem.representations[index]
-                                   This allows conversion of primitive cells, conventional cells, or other
-                                   geometric views to ASE format while keeping the same atomic positions.
-            return_symbols: Return chemical symbols when true and atomic numbers otherwise (default).
-            logger: Logger used when extracting the structure.
-
-        This method is intentionally atom-specific. It requires resolved particle labels
-        to be valid chemical symbols and is therefore only suitable for `AtomState`-based
-        systems.
-
-        Returns:
-            The tuple ``(labels, positions, lattice_vectors, pbc)``, where labels
-            are chemical symbols or atomic numbers according to ``return_symbols``.
-            Positions and lattice vectors are expressed in angstroms.
-            Missing or empty lattice vectors are returned as ``None``.
-            Missing or empty periodic boundary conditions default to ``[False, False, False]``.
-            Missing or invalid chemical symbols, missing positions, and extraction
-            exceptions are logged and return ``(None, None, None, None)`` by default.
-
-        Uses:
-          - particle_states to obtain chemical symbols for ASE conversion; all resolved
-            labels must be valid element symbols
-          - positions from the top-level positions quantity (always from ModelSystem, not from representations)
-          - periodic boundary conditions and lattice vectors from either ModelSystem directly (if representation_index=None)
-            or from the specified alternative representation (if representation_index is an integer)
-        """
-        DEFAULT_PBC = [False, False, False]
-        RETURN_NONE = (None, None, None, None)
-
-        logger = self.extract_cartesian_structure.__annotations__['logger']
-
-        # symbols
-        chemical_symbols = self.get_symbols()
-        if not chemical_symbols:
-            logger.error('Cannot extract structure without chemical symbols.')
-            return RETURN_NONE
-        try:
-            atomic_numbers = symbols2numbers(chemical_symbols)
-        except KeyError:
-            logger.error(
-                'Cannot extract structure: resolved labels are not all valid chemical symbols.'
-            )
-            return RETURN_NONE
-
-        # Check that positions have been set on the ModelSystem
-        if self.positions is None:
-            logger.error('ModelSystem.positions is not defined.')
-            return RETURN_NONE
-        else:
-            positions = self.positions.to('angstrom').magnitude
-
-        # lattice vectors and PBC
-        if representation_index is None:
-            logger.info(
-                'Using original ModelSystem data (no representation specified).'
-            )
-            if self.periodic_boundary_conditions is not None:
-                pbc = self.periodic_boundary_conditions
-            else:
-                pbc = DEFAULT_PBC
-
-            if self.lattice_vectors is not None:
-                lattice_vectors = self.lattice_vectors.to('angstrom').magnitude
-            else:
-                logger.info('No lattice_vectors found in original ModelSystem data.')
-                lattice_vectors = None
-        else:
-            # Use specified representation
-            if not self.representations:
-                logger.info('No representations available in ModelSystem.')
-            if representation_index >= len(self.representations):
-                logger.debug(
-                    'Representation index out of range.',
-                    representation_index=representation_index,
-                    available_range=range(len(self.representations)),
-                )
-
-            cell_section = self.representations[representation_index]
-
-            if cell_section.periodic_boundary_conditions is None:
-                logger.info(
-                    f'Representation[{representation_index}] periodic_boundary_conditions not found; using default {DEFAULT_PBC}.'
-                )
-                pbc = DEFAULT_PBC
-            else:
-                pbc = cell_section.periodic_boundary_conditions
-
-            if cell_section.lattice_vectors is not None:
-                lattice_vectors = cell_section.lattice_vectors.to('angstrom').magnitude
-            else:
-                logger.info(
-                    'No lattice_vectors found in representations.',
-                    representation_index=representation_index,
-                )
-                lattice_vectors = None
-
-        # Metainfo can store unset geometry as empty arrays.
-        if len(pbc) == 0:
-            pbc = DEFAULT_PBC
-        if lattice_vectors is not None and lattice_vectors.size == 0:
-            lattice_vectors = None
-
-        labels = chemical_symbols if return_symbols else atomic_numbers
-        return labels, positions, lattice_vectors, pbc
-
-    @log
-    def to_ase_atoms(
-        self,
-        representation_index: int | None = None,
-    ) -> 'ase.Atoms | None':
-        """
-        Generate an ASE `Atoms` object from atomistic `ModelSystem` data.
-
-        Uses ``extract_cartesian_structure()`` to obtain the geometry and symbols.
-        See its docstrings for details on the fields used.
-
-        Args:
-            representation_index: Index of the alternative representation to use for cell geometry.
-            logger: Logger used when extracting the structure.
-
-        Returns:
-            An ASE ``Atoms`` object, or ``None`` if structure extraction fails.
-        """
-        logger = self.to_ase_atoms.__annotations__['logger']
-        chemical_symbols, positions, lattice_vectors, pbc = (
-            self.extract_cartesian_structure(
-                representation_index=representation_index,
-                return_symbols=True,
-                logger=logger,
-            )
-        )
-        if chemical_symbols is None or positions is None:
-            return None
-        ase_atoms = ase.Atoms(symbols=chemical_symbols)
-        ase_atoms.set_pbc(pbc=pbc)
-        if lattice_vectors is not None:
-            ase_atoms.set_cell(lattice_vectors)
-        ase_atoms.set_positions(positions)
-        return ase_atoms
-
     def resolve_system_type_and_dimensionality(
         self, ase_atoms: ase.Atoms, logger: 'BoundLogger'
     ) -> tuple[str, int]:
         """
-        Resolves the `ModelSystem.type` and `ModelSystem.dimensionality` using `MatID` classification analyzer:
+        Resolves the `SystemDefinition.type` and `SystemDefinition.dimensionality` using `MatID` classification analyzer:
 
             - https://singroup.github.io/matid/tutorials/classification.html
 
@@ -1946,7 +1636,7 @@ class ModelSystem(System, Representation):
                 dimensionality = 2
         else:
             logger.info(
-                'ModelSystem.type and dimensionality analysis not run due to large system size.'
+                'SystemDefinition.type and dimensionality analysis not run due to large system size.'
             )
 
         return system_type, dimensionality
@@ -1959,34 +1649,32 @@ class ModelSystem(System, Representation):
 
         if self.particle_indices is None:
             logger.warning(
-                'Cannot validate ModelSystem subsystem without particle_indices.'
+                'Cannot validate SystemDefinition subsystem without particle_indices.'
             )
             return
 
         parent = self.m_parent
         if parent.is_root_system():
-            n_particles = (
-                len(parent.positions) if parent.positions is not None else None
-            )
+            n_particles = parent.n_particles or len(parent.particle_states)
             if not n_particles:
                 logger.error(
-                    'Cannot validate ModelSystem subsystem without root particle positions.'
+                    'Cannot validate SystemDefinition subsystem without the root particle count.'
                 )
                 return
 
             assert all(0 <= i < n_particles for i in self.particle_indices), (
-                'Invalid particle_indices in ModelSystem subsystem.'
+                'Invalid particle_indices in SystemDefinition subsystem.'
             )
             return
 
         if parent.particle_indices is None:
             logger.error(
-                'Cannot validate ModelSystem subsystem without parent particle_indices.'
+                'Cannot validate SystemDefinition subsystem without parent particle_indices.'
             )
             return
 
         assert all(pi in parent.particle_indices for pi in self.particle_indices), (
-            'Invalid particle_indices in ModelSystem subsystem.'
+            'Invalid particle_indices in SystemDefinition subsystem.'
         )
 
         # TODO logger.warning or logger.error in each case?
@@ -1995,74 +1683,22 @@ class ModelSystem(System, Representation):
         """
         Tasks executed:
 
-        - Generate primitive and conventional representations for bulk systems
-        - Populate symmetry information
         - Create chemical formulas
-        - Perform structural analysis and classification
+        - Perform structural analysis and classification on the representative configuration
+        - Populate symmetry information, including primitive and conventional
+          representations of the representative configuration for bulk systems
         """
 
         super().normalize(archive, logger)
 
-        # Check and normalize periodic boundary conditions based on lattice vectors
-        is_lattice_vectors_empty: bool = (
-            self.lattice_vectors is None
-            or (
-                hasattr(self.lattice_vectors, 'size') and self.lattice_vectors.size == 0
-            )
-            or (
-                hasattr(self.lattice_vectors, '__len__')
-                and len(self.lattice_vectors) == 0
-            )
-        )
-        if is_lattice_vectors_empty and self.periodic_boundary_conditions:
-            logger.warning(
-                'Lattice vectors are not defined but periodic boundary conditions are set. Unsetting PBC.'
-            )
-            self.periodic_boundary_conditions = []
-
-        # Validate the ModelSystem subsystem
+        # Validate the SystemDefinition subsystem
         self._validate_subsystem(logger)
-
-        # Prevent representative subsystems
-        if self.is_representative and not self.is_root_system():
-            logger.warning(
-                'ModelSystem.is_representative is set to True for a subsystem. '
-                'Setting to False'
-            )
-            self.is_representative = False
-        # Skip the following normalization if system is not representative
-        if not self.is_representative:
+        if not self.is_root_system():
             return
 
         ## ATOMIC NORMALIZATION
         if not self.is_atomic():
             return
-        # Generate ASE Atoms object from top-level ModelSystem data
-        ase_atoms = self.to_ase_atoms(
-            representation_index=0 if self.representations else None, logger=logger
-        )
-        if ase_atoms is None:
-            logger.error('Could not generate ASE Atoms from ModelSystem.')
-            return
-
-        # Resolve system type and dimensionality using ASE atoms
-        self.type, self.dimensionality = self.resolve_system_type_and_dimensionality(
-            ase_atoms, logger
-        )
-
-        # Extract geometric space quantities for the cell
-        self.get_geometric_space_for_cell(logger=logger)
-
-        # TODO: Optionally populate fractional_coordinates from positions and lattice_vectors
-        # This could be controlled via an environment variable (e.g., NOMAD_POPULATE_FRACTIONAL_COORDS)
-        # if os.getenv('NOMAD_POPULATE_FRACTIONAL_COORDS', 'false').lower() == 'true':
-        #     if self.positions is not None and self.lattice_vectors is not None:
-        #         self.fractional_coordinates = self.compute_fractional_coordinates()
-
-        # Create and normalize Symmetry section if applicable
-        if self.type == 'bulk' and self.symmetry is None:
-            self.symmetry = GlobalCrystalSymmetry()
-            self.symmetry.normalize(archive, logger)
 
         # Create and normalize ChemicalFormula section
         if atom_labels := self.get_symbols_without_ghost_atoms():
@@ -2071,49 +1707,54 @@ class ModelSystem(System, Representation):
                 Formula(formula=''.join(atom_labels))
             )
 
-    def _generate_comparer(self):
-        if self.positions is None:
-            return []
-        # Create a list of HashedPositions for each atom's coordinates
-        return [HashedPositions(pos) for pos in self.positions]
+        representative = self.representative_configuration
+        if representative is None:
+            return
 
-    def is_equal_structure(self, other: 'ModelSystem') -> bool:
-        return set(self._generate_comparer()) == set(other._generate_comparer())
+        # Generate ASE Atoms object from the representative configuration
+        ase_atoms = representative.to_ase_atoms(
+            representation_index=0 if representative.representations else None,
+            logger=logger,
+        )
+        if ase_atoms is None:
+            logger.error(
+                'Could not generate ASE Atoms from the representative configuration.'
+            )
+            return
 
-    def is_lt_structure(self, other: 'ModelSystem') -> bool:
-        return set(self._generate_comparer()) < set(other._generate_comparer())
+        # Resolve system type and dimensionality using ASE atoms
+        self.type, self.dimensionality = self.resolve_system_type_and_dimensionality(
+            ase_atoms, logger
+        )
 
-    def is_le_structure(self, other: 'ModelSystem') -> bool:
-        return set(self._generate_comparer()) <= set(other._generate_comparer())
+        # Extract geometric space quantities for the cell
+        representative.get_geometric_space_for_cell(logger=logger)
 
-    def is_gt_structure(self, other: 'ModelSystem') -> bool:
-        return set(self._generate_comparer()) > set(other._generate_comparer())
-
-    def is_ge_structure(self, other: 'ModelSystem') -> bool:
-        return set(self._generate_comparer()) >= set(other._generate_comparer())
-
-    def is_ne_structure(self, other: 'ModelSystem') -> bool:
-        return not self.is_equal_structure(other)
+        # Create and normalize Symmetry section if applicable
+        if self.type == 'bulk' and self.representative_symmetry is None:
+            self.representative_symmetry = GlobalCrystalSymmetry()
+            self.representative_symmetry.normalize(archive, logger)
 
     def is_root_system(self) -> bool:
         """
-        True if this node has no parent or its parent is not a ModelSystem.
+        True if this node has no parent or its parent is not a SystemDefinition.
         Prefer an ``isinstance`` check; fall back to comparing ``m_def`` to handle
-        proxy/wrapper parents that still expose a ModelSystem definition.
+        proxy/wrapper parents that still expose a SystemDefinition definition.
         """
 
         parent = self.m_parent
         return (parent is None) or not (
-            isinstance(parent, ModelSystem) or parent.m_def is ModelSystem.m_def
+            isinstance(parent, SystemDefinition)
+            or parent.m_def is SystemDefinition.m_def
         )
 
-    def get_root_system(self) -> 'ModelSystem':
+    def get_root_system(self) -> 'SystemDefinition':
         """
         Walk up through parents until reaching the root. Detect and fail on cycles.
 
         Returns
         -------
-        ModelSystem
+        SystemDefinition
             The root system.
 
         Raises
@@ -2129,7 +1770,7 @@ class ModelSystem(System, Representation):
             if parent is None:
                 break
             if id(parent) in seen:
-                raise RuntimeError('Cycle detected in ModelSystem parent chain.')
+                raise RuntimeError('Cycle detected in SystemDefinition parent chain.')
             seen.add(id(parent))
             node = parent
 
@@ -2200,9 +1841,7 @@ class ModelSystem(System, Representation):
         # Determine particle indices (fallback to range if None)
         particle_indices = self.particle_indices
         if particle_indices is None:
-            n_particles = (
-                len(self.positions) if self.positions is not None else self.n_particles
-            )
+            n_particles = self.n_particles or len(self.particle_states)
             particle_indices = np.arange(n_particles, dtype=np.int32)
 
         # --- 1. Connectivity check ---
@@ -2224,23 +1863,545 @@ class ModelSystem(System, Representation):
 
         return True
 
+
+class Configuration(ArchiveSection):  # FastVaryingModel
+    """
+    One stored structure of the simulation, typically one frame of a trajectory or one
+    step of an optimization: the particle positions and velocities, and the cell.
+
+    A configuration varies quickly compared to the system definition it references in
+    `system_definition`, which holds the identity of its particles. The order of
+    `positions` matches the order of `particle_states` in that system definition.
+
+    Alternative cells of this configuration (e.g., primitive and conventional) are
+    stored in `representations`.
+    """
+
+    normalizer_level = 0
+
+    step = Quantity(
+        type=np.int32,
+        description="""
+        Source step number of this configuration, e.g. the MD integration step or the
+        geometry-optimization iteration. Leave unset when unknown.
+        """,
+    )
+
+    system_definition = Quantity(
+        type=Reference(SystemDefinition.m_def),
+        description="""
+        System definition holding the identity of the particles of this configuration.
+        Stated by the parser; unset means unknown.
+        """,
+    )
+
+    positions = Quantity(
+        type=np.float64,
+        shape=['*', 3],
+        unit='meter',
+        description="""
+        Cartesian coordinates of all particles in the configuration. Values are expressed in
+        an implicit Cartesian coordinate system with axes ordered as (x, y, z). The orientation
+        of this frame is determined by the simulation code or parser that generates the data.
+        Subsystems of the system definition reference these positions via particle_indices.
+        """,
+    )
+
+    velocities = Quantity(
+        type=np.float64,
+        shape=['*', 3],
+        unit='meter / second',
+        description="""
+        Velocities of the particles: I.e., the change in cartesian coordinates of the
+        particle position with time.
+        """,
+    )
+
+    coordinates_system = Quantity(
+        type=MEnum('cartesian', 'cylindrical', 'spherical', 'ellipsoidal', 'polar'),
+        default='cartesian',
+        description="""
+        Coordinate system convention used to interpret the positions quantity. Defaults to 'cartesian',
+        which is used in practice for almost all simulation data.
+
+        For 'cartesian', positions and lattice_vectors are expressed in an implicit Cartesian frame (x, y, z).
+
+        | name       | description | dimensionalities | coordinates |
+        |------------|-------------|------------------|-------------|
+        | cartesian  | implicit Cartesian coordinate system | 1, 2, 3 | x, y, z |
+        | cylindrical| cylindrical symmetry | 3 | r, theta, z |
+        | spherical  | spherical symmetry | 3 | r, theta, phi |
+        | ellipsoidal| spherically elongated system | 3 | r, theta, phi |
+        | polar      | spherical symmetry | 2 | r, theta |
+        """,
+    )  # ? in practice we use cartesian only...
+
+    # TODO: in the future, we may need to disambiguate between "basis vectors of the reference frame" and "lattice vectors"
+    # in cases where the terminology could be confusing. The lattice vectors define the periodic cell,
+    # while the reference frame basis vectors (x, y, z) are implicit and not stored.
+    lattice_vectors = Quantity(
+        type=np.float64,
+        shape=[3, 3],
+        unit='meter',
+        description="""
+        Lattice vectors of the simulated cell, stored as a 3x3 matrix where each row is a lattice vector.
+        The first index runs over each lattice vector (a, b, c). The second index runs over the
+        implicit Cartesian coordinate system (x, y, z), the same frame used for positions.
+        """,
+    )
+
+    volume = Quantity(
+        type=np.float64,
+        unit='meter ** 3',
+        description="""
+        Volume of a 3D real space entity.
+        """,
+    )
+
+    area = Quantity(
+        type=np.float64,
+        unit='meter ** 2',
+        description="""
+        Area of a 2D real space entity.
+        """,
+    )
+
+    length = Quantity(
+        type=np.float64,
+        unit='meter',
+        description="""
+        Total length of a 1D real space entity.
+        """,
+    )
+
+    boundary_area = Quantity(
+        type=np.float64,
+        unit='meter ** 2',
+        description="""
+        Surface area of a 3D real space entity.
+        """,
+    )
+
+    boundary_length = Quantity(
+        type=np.float64,
+        unit='meter',
+        description="""
+        Length of the boundary of a 2D real space entity.
+        """,
+    )
+
+    fractional_coordinates = (
+        Quantity(  # TODO rename to fractional_positions for consistency
+            type=np.float64,
+            shape=['*', 3],
+            description="""
+            Fractional coordinates of all atoms in the configuration with respect to the lattice vectors.
+            Values typically range from 0 to 1 within the unit cell, though atoms may lie outside
+            this range in non-periodic directions or due to wrapping conventions.
+        """,
+        )
+    )
+
+    local_symmetry = SubSection(sub_section='LocalSymmetry')
+
+    parsed_symmetry = SubSection(
+        sub_section=GlobalSymmetry.m_def,
+        description="""
+        Symmetry of this configuration as reported by the simulation code. Not normalized.
+        """,
+    )
+
+    representations = SubSection(
+        sub_section=AlternativeRepresentation.m_def,
+        repeats=True,
+        description="""
+        Alternative representations of this configuration, e.g., in a different simulation box or crystal cell.
+        """,
+    )
+
+    @log(exc_msg='Failed to extract geometric-space data from ASE cell')
+    def get_geometric_space_for_cell(self) -> None:
+        """
+        Get the real space parameters for the cell using ASE.
+        """
+        logger = self.get_geometric_space_for_cell.__annotations__['logger']
+
+        atoms = self.to_ase_atoms(
+            representation_index=0 if self.representations else None, logger=logger
+        )
+        if atoms is None:
+            return  # parent already logged the problem
+
+        cell = atoms.get_cell()
+        if self.representations and len(self.representations) > 0:
+            cell_section = self.representations[0]
+            cell_section.volume = cell.volume * ureg.angstrom**3
+
+    def compute_fractional_coordinates(
+        self,
+        positions: np.ndarray | None = None,
+        lattice_vectors: np.ndarray | None = None,
+    ) -> np.ndarray | None:
+        """
+        Compute fractional coordinates from Cartesian positions and lattice vectors
+        by solving: fractional = positions @ inv(lattice_vectors.T)
+
+        Args:
+            `positions`: Cartesian positions in the implicit frame (N x 3 array). If `None`, uses self.positions.
+            `lattice_vectors`: Lattice vectors as 3x3 matrix (rows are vectors a,b,c). If `None`, uses self.lattice_vectors.
+
+        Returns:
+            Fractional coordinates (N x 3 array) or `None` if computation fails.
+        """
+        # TODO: Extend support to 2D and 1D systems by handling reduced-dimension lattice vectors appropriately.
+        # Use instance attributes if not provided
+        if positions is None:
+            if self.positions is None:
+                return None
+            positions = (
+                self.positions.magnitude
+                if hasattr(self.positions, 'magnitude')
+                else self.positions
+            )
+
+        if lattice_vectors is None:
+            if self.lattice_vectors is None:
+                return None
+            lattice_vectors = (
+                self.lattice_vectors.magnitude
+                if hasattr(self.lattice_vectors, 'magnitude')
+                else self.lattice_vectors
+            )
+
+        # Check for degenerate cell  #? move to a separate utility function
+        try:
+            cell_volume = np.linalg.det(lattice_vectors)
+            # Use a relative threshold instead of absolute since values can be in different units
+            if abs(cell_volume) < 1e-50:
+                return None
+
+            # Compute fractional coordinates: fractional = positions @ inv(lattice_vectors)
+            # This solves: positions = fractional @ lattice_vectors
+            # (lattice_vectors rows are the basis vectors a, b, c)
+            inv_lattice = np.linalg.inv(lattice_vectors)
+            fractional = positions @ inv_lattice
+
+            return fractional
+        except (np.linalg.LinAlgError, ValueError):
+            return None
+
+    @log
+    def to_structure_tuple(
+        self, representation_index: int | None = None
+    ) -> tuple[list, list, list] | None:
+        """
+        Build the ``(cell, scaled_positions, atomic_numbers)`` tuple consumed by
+        spglib and SeeKpath directly from the schema, without an ASE round-trip.
+
+        The cell (in angstrom) is taken from ``representations[representation_index]``
+        when an index is given, otherwise from the configuration's ``lattice_vectors``.
+        Positions are the Cartesian ``positions`` expressed in fractional
+        coordinates of that cell. Returns ``None`` if the labels are not all valid
+        chemical symbols, the cell or positions are missing, or conversion fails.
+
+        Args:
+            representation_index: Index of the alternative representation to use.
+            logger: Logger used for extraction and conversion diagnostics.
+        """
+        logger = self.to_structure_tuple.__annotations__['logger']
+        atomic_numbers, positions, lattice_vectors, _ = (
+            self.extract_cartesian_structure(
+                representation_index=representation_index,
+                logger=logger,
+            )
+        )
+        if atomic_numbers is None or positions is None or lattice_vectors is None:
+            return None
+        scaled_positions = np.linalg.solve(lattice_vectors.T, positions.T).T
+        return lattice_vectors.tolist(), scaled_positions.tolist(), atomic_numbers
+
+    @log(default=(None, None, None, None))
+    def extract_cartesian_structure(
+        self,
+        representation_index: int | None = None,
+        return_symbols: bool = False,
+    ) -> tuple[list, list, list, list] | tuple[None, None, None, None]:
+        """Extract structural information for ASE (to_ase_atoms), spglib, and SeeKpath.
+
+        Args:
+            representation_index: Index of the alternative representation to use for cell geometry.
+                                 - None (default): Uses the cell of this configuration
+                                   (lattice_vectors) and the periodic_boundary_conditions
+                                   of its system definition
+                                 - int: Uses the alternative representation at Configuration.representations[index]
+                                   This allows conversion of primitive cells, conventional cells, or other
+                                   geometric views to ASE format while keeping the same atomic positions.
+            return_symbols: Return chemical symbols when true and atomic numbers otherwise (default).
+            logger: Logger used when extracting the structure.
+
+        This method is intentionally atom-specific. It requires resolved particle labels
+        to be valid chemical symbols and is therefore only suitable for `AtomState`-based
+        systems.
+
+        Returns:
+            The tuple ``(labels, positions, lattice_vectors, pbc)``, where labels
+            are chemical symbols or atomic numbers according to ``return_symbols``.
+            Positions and lattice vectors are expressed in angstroms.
+            Missing or empty lattice vectors are returned as ``None``.
+            Missing or empty periodic boundary conditions default to ``[False, False, False]``.
+            Missing or invalid chemical symbols, missing positions, and extraction
+            exceptions are logged and return ``(None, None, None, None)`` by default.
+
+        Uses:
+          - particle_states of the system definition to obtain chemical symbols for ASE
+            conversion; all resolved labels must be valid element symbols
+          - positions of this configuration (never from representations)
+          - lattice vectors from this configuration and periodic boundary conditions from its
+            system definition (if representation_index=None), or both from the specified
+            alternative representation (if representation_index is an integer)
+        """
+        DEFAULT_PBC = [False, False, False]
+        RETURN_NONE = (None, None, None, None)
+
+        logger = self.extract_cartesian_structure.__annotations__['logger']
+
+        definition = self.system_definition
+        if definition is None:
+            logger.error('Cannot extract structure without a system definition.')
+            return RETURN_NONE
+
+        # symbols
+        chemical_symbols = definition.get_symbols()
+        if not chemical_symbols:
+            logger.error('Cannot extract structure without chemical symbols.')
+            return RETURN_NONE
+        try:
+            atomic_numbers = symbols2numbers(chemical_symbols)
+        except KeyError:
+            logger.error(
+                'Cannot extract structure: resolved labels are not all valid chemical symbols.'
+            )
+            return RETURN_NONE
+
+        # Check that positions have been set on the Configuration
+        if self.positions is None:
+            logger.error('Configuration.positions is not defined.')
+            return RETURN_NONE
+        else:
+            positions = self.positions.to('angstrom').magnitude
+
+        # lattice vectors and PBC
+        if representation_index is None:
+            logger.info('Using the configuration cell (no representation specified).')
+            if definition.periodic_boundary_conditions is not None:
+                pbc = definition.periodic_boundary_conditions
+            else:
+                pbc = DEFAULT_PBC
+
+            if self.lattice_vectors is not None:
+                lattice_vectors = self.lattice_vectors.to('angstrom').magnitude
+            else:
+                logger.info('No lattice_vectors found in the configuration.')
+                lattice_vectors = None
+        else:
+            # Use specified representation
+            if not self.representations:
+                logger.info('No representations available in Configuration.')
+            if representation_index >= len(self.representations):
+                logger.debug(
+                    'Representation index out of range.',
+                    representation_index=representation_index,
+                    available_range=range(len(self.representations)),
+                )
+
+            cell_section = self.representations[representation_index]
+
+            if cell_section.periodic_boundary_conditions is None:
+                logger.info(
+                    f'Representation[{representation_index}] periodic_boundary_conditions not found; using default {DEFAULT_PBC}.'
+                )
+                pbc = DEFAULT_PBC
+            else:
+                pbc = cell_section.periodic_boundary_conditions
+
+            if cell_section.lattice_vectors is not None:
+                lattice_vectors = cell_section.lattice_vectors.to('angstrom').magnitude
+            else:
+                logger.info(
+                    'No lattice_vectors found in representations.',
+                    representation_index=representation_index,
+                )
+                lattice_vectors = None
+
+        # Metainfo can store unset geometry as empty arrays.
+        if len(pbc) == 0:
+            pbc = DEFAULT_PBC
+        if lattice_vectors is not None and lattice_vectors.size == 0:
+            lattice_vectors = None
+
+        labels = chemical_symbols if return_symbols else atomic_numbers
+        return labels, positions, lattice_vectors, pbc
+
+    @log
+    def to_ase_atoms(
+        self,
+        representation_index: int | None = None,
+    ) -> 'ase.Atoms | None':
+        """
+        Generate an ASE `Atoms` object from an atomistic configuration and its system definition.
+
+        Uses ``extract_cartesian_structure()`` to obtain the geometry and symbols.
+        See its docstrings for details on the fields used.
+
+        Args:
+            representation_index: Index of the alternative representation to use for cell geometry.
+            logger: Logger used when extracting the structure.
+
+        Returns:
+            An ASE ``Atoms`` object, or ``None`` if structure extraction fails.
+        """
+        logger = self.to_ase_atoms.__annotations__['logger']
+        chemical_symbols, positions, lattice_vectors, pbc = (
+            self.extract_cartesian_structure(
+                representation_index=representation_index,
+                return_symbols=True,
+                logger=logger,
+            )
+        )
+        if chemical_symbols is None or positions is None:
+            return None
+        ase_atoms = ase.Atoms(symbols=chemical_symbols)
+        ase_atoms.set_pbc(pbc=pbc)
+        if lattice_vectors is not None:
+            ase_atoms.set_cell(lattice_vectors)
+        ase_atoms.set_positions(positions)
+        return ase_atoms
+
+    def _generate_comparer(self):
+        if self.positions is None:
+            return []
+        # Create a list of HashedPositions for each atom's coordinates
+        return [HashedPositions(pos) for pos in self.positions]
+
+    def is_equal_structure(self, other: 'Configuration') -> bool:
+        return set(self._generate_comparer()) == set(other._generate_comparer())
+
+    def is_lt_structure(self, other: 'Configuration') -> bool:
+        return set(self._generate_comparer()) < set(other._generate_comparer())
+
+    def is_le_structure(self, other: 'Configuration') -> bool:
+        return set(self._generate_comparer()) <= set(other._generate_comparer())
+
+    def is_gt_structure(self, other: 'Configuration') -> bool:
+        return set(self._generate_comparer()) > set(other._generate_comparer())
+
+    def is_ge_structure(self, other: 'Configuration') -> bool:
+        return set(self._generate_comparer()) >= set(other._generate_comparer())
+
+    def is_ne_structure(self, other: 'Configuration') -> bool:
+        return not self.is_equal_structure(other)
+
+
+class ModelSystem(ArchiveSection):
+    """
+    Container of the structures of one simulated system.
+
+    It holds the system definitions (identity of the particles, slowly varying) and the
+    configurations (positions and cell of each stored structure, quickly varying). Each
+    configuration references its system definition, and `representative_configuration`
+    names the configuration that stands for the entry. All links are stated by the
+    parser; an unset link means unknown.
+
+    Example: a grand-canonical run at constant pressure, where one particle is inserted
+    at step 200 and the cell changes every step, has two system definitions (64 and 65
+    particles) and one configuration per stored step, each referencing the system
+    definition with its particle count.
+    """
+
+    system_definitions = SubSection(
+        sub_section=SystemDefinition.m_def,
+        repeats=True,
+        description="""
+        Identities of the simulated particles. A run whose composition does not change has one.
+        """,
+    )
+
+    configurations = SubSection(
+        sub_section=Configuration.m_def,
+        repeats=True,
+        description="""
+        Stored structures, typically one per saved frame or optimization step.
+        """,
+    )
+
+    representative_configuration = Quantity(
+        type=Reference(Configuration.m_def),
+        description="""
+        Configuration that stands for the entry, e.g. in search and on the material page.
+        Stated by the parser; unset means unknown.
+        """,
+    )
+
+    def normalize(self, archive: 'EntryArchive', logger: 'BoundLogger') -> None:
+        """
+        Check the consistency of each configuration with its system definition:
+        the number of positions against the number of particles, and periodic boundary
+        conditions against the presence of lattice vectors.
+        """
+        super().normalize(archive, logger)
+
+        count_mismatch: list[int] = []
+        missing_cell: list[int] = []
+        for index, config_section in enumerate(self.configurations):
+            definition = config_section.system_definition
+            if definition is None:
+                continue
+            n_particles = definition.n_particles or len(definition.particle_states)
+            if (
+                config_section.positions is not None
+                and n_particles
+                and len(config_section.positions) != n_particles
+            ):
+                count_mismatch.append(index)
+            if definition.periodic_boundary_conditions is not None and any(
+                definition.periodic_boundary_conditions
+            ):
+                if (
+                    config_section.lattice_vectors is None
+                    or config_section.lattice_vectors.size == 0
+                ):
+                    missing_cell.append(index)
+
+        if count_mismatch:
+            logger.warning(
+                'Configurations whose number of positions differs from the particle count of their system definition.',
+                configurations=count_mismatch,
+            )
+        if missing_cell:
+            logger.warning(
+                'Configurations without lattice_vectors whose system definition sets periodic boundary conditions.',
+                configurations=missing_cell,
+            )
+
     @log
     @staticmethod
     def from_ase_atoms(ase_atoms: ase.Atoms) -> 'ModelSystem':
         """
-        Creates a clean ModelSystem and populate it with data from an ASE Atoms object.
-        It does NOT modify the existing ModelSystem instance. Can be called from the class, without instantiating first.
+        Creates a clean ModelSystem from an ASE Atoms object: one system definition, one
+        configuration referencing it, and that configuration as the representative.
+        Can be called from the class, without instantiating first.
 
-        The function maps the following ASE properties to ModelSystem:
+        The function maps the following ASE properties:
         - Particle states: chemical symbols, atomic numbers, initial charges, tags as labels
-        - Positions: Cartesian and fractional coordinates
-        - Cell data: lattice vectors, periodic boundary conditions
+          (system definition)
+        - Periodic boundary conditions (system definition)
+        - Positions: Cartesian and fractional coordinates (configuration)
+        - Cell data: lattice vectors (configuration)
         - Geometric extents: volume (3D), area (2D), or length (1D) based on dimensionality
-        - Dynamics: velocities (if available)
+          (configuration)
+        - Dynamics: velocities (if available) (configuration)
 
         The returned ModelSystem is NOT normalized and contains no derived data.
-        To get primitive/conventional representations and other derived properties, call
-        ModelSystem.normalize() afterwards.
 
         Args:
             ase_atoms: The ASE Atoms object to convert
@@ -2251,6 +2412,13 @@ class ModelSystem(System, Representation):
 
         logger = ModelSystem.from_ase_atoms.__annotations__['logger']
         model_system = ModelSystem()
+        definition = SystemDefinition()
+        config_section = Configuration()
+        model_system.system_definitions.append(definition)
+        model_system.configurations.append(config_section)
+        config_section.system_definition = definition
+        definition.representative_configuration = config_section
+        model_system.representative_configuration = config_section
 
         # Get ASE arrays for additional properties
         has_initial_charges = ase_atoms.has('initial_charges')
@@ -2284,29 +2452,29 @@ class ModelSystem(System, Representation):
                 except Exception as e:
                     logger.debug('Could not map tags', error=str(e))
 
-            model_system.particle_states.append(state)
+            definition.particle_states.append(state)
 
         # Set positions
         positions = ase_atoms.get_positions()
         if not positions.tolist():
             logger.debug('ASE Atoms has no positions.')
 
-        model_system.positions = positions * ureg('angstrom')
-        model_system.n_particles = len(model_system.positions)
+        config_section.positions = positions * ureg('angstrom')
+        definition.n_particles = len(config_section.positions)
 
-        # Set cell information at ModelSystem level (original data)
+        # Set cell information: lattice on the configuration, PBC on the system definition
         cell = ase_atoms.get_cell()
         pbc = ase_atoms.get_pbc()
-        model_system.lattice_vectors = ase.geometry.complete_cell(cell) * ureg(
+        config_section.lattice_vectors = ase.geometry.complete_cell(cell) * ureg(
             'angstrom'
         )
-        model_system.periodic_boundary_conditions = pbc
+        definition.periodic_boundary_conditions = pbc
 
         # Set fractional coordinates if we have a proper cell
         try:
             if cell.volume > 1e-10:  # Check for non-degenerate cell
                 scaled_positions = ase_atoms.get_scaled_positions()
-                model_system.fractional_coordinates = scaled_positions
+                config_section.fractional_coordinates = scaled_positions
         except Exception as e:
             logger.debug('Could not compute fractional coordinates', error=str(e))
 
@@ -2324,27 +2492,27 @@ class ModelSystem(System, Representation):
                 # True 3D system - use volume
                 volume = ase_atoms.get_volume()
                 if volume > 1e-10:  # Check for reasonable volume
-                    model_system.volume = volume * ureg('angstrom**3')
+                    config_section.volume = volume * ureg('angstrom**3')
             elif n_lattice_vectors >= 3 and n_periodic_dims == 2:
                 # 2D system with vacuum - still use volume (includes vacuum)
                 volume = ase_atoms.get_volume()
                 if volume > 1e-10:
-                    model_system.volume = volume * ureg('angstrom**3')
+                    config_section.volume = volume * ureg('angstrom**3')
             elif n_lattice_vectors >= 3 and n_periodic_dims == 1:
                 # 1D system with vacuum - still use volume (includes vacuum)
                 volume = ase_atoms.get_volume()
                 if volume > 1e-10:
-                    model_system.volume = volume * ureg('angstrom**3')
+                    config_section.volume = volume * ureg('angstrom**3')
             elif n_lattice_vectors == 2 and n_periodic_dims <= 2:
                 # True 2D system - compute area from cross product
                 area = np.linalg.norm(np.cross(lattice_vectors[0], lattice_vectors[1]))
                 if area > 1e-10:
-                    model_system.area = area * ureg('angstrom**2')
+                    config_section.area = area * ureg('angstrom**2')
             elif n_lattice_vectors == 1 and n_periodic_dims <= 1:
                 # True 1D system - use length of single lattice vector
                 length = np.linalg.norm(lattice_vectors[0])
                 if length > 1e-10:
-                    model_system.length = length * ureg('angstrom')
+                    config_section.length = length * ureg('angstrom')
         except Exception as e:
             logger.debug(f'Could not compute geometric extents: {e}')
 
@@ -2355,7 +2523,7 @@ class ModelSystem(System, Representation):
                 if velocities is not None and len(velocities) == len(positions):
                     # get_velocities() returns ASE internal units
                     # (Å per Å·sqrt(amu/eV)); ase.units.fs converts to Å/fs
-                    model_system.velocities = (
+                    config_section.velocities = (
                         velocities * ase.units.fs * ureg('angstrom/fs')
                     )
             except Exception as e:

@@ -40,9 +40,7 @@ classDiagram
 |---|---|---|
 | `Simulation` | A `Simulation` is a computational calculation that produces output data from a given input model system and input (model) methodological parameters. | [Open in MetaInfo browser](https://nomad-lab.eu/prod/v1/develop/gui/analyze/metainfo/nomad_simulations/section_definitions@nomad_simulations.schema_packages.general.Simulation){:target="_blank"} |
 
-| Quantity | Type | Description |
-|---|---|---|
-| `representative_system_index` | m_int32(int32) | The index of the "representative system" in the `model_system` list. |
+*This section has no direct quantities.*
 
 ### `BaseSimulation`
 

@@ -85,7 +85,7 @@ class PhysicalProperty(PlotSection):
         description="""
         Reference to the entity that the physical property refers to. Examples:
             - a simulated physical property may refer to the macroscopic system as a whole. In that case,
-              `outputs.model_system_ref` (see outputs.py) points to the `ModelSystem` section.
+              `outputs.model_system_ref` (see outputs.py) points to the `Configuration` section.
             - a simulated physical property may instead refer to a specific entity within that system, such as
               an `AtomState`, a `CGBeadState`, another `ParticleState` subclass, or an
               `ElectronicState`, via `entity_ref`.

@@ -1,6 +1,6 @@
 # Model System
 
-**Purpose:** Root ModelSystem section with direct representation relationships and complete system tree
+**Purpose:** ModelSystem container with its system definitions (particle identity, system tree) and configurations (positions and cell per frame)
 
 
 ## Relationship map
@@ -11,19 +11,16 @@
 ```mermaid
 classDiagram
     class AlternativeRepresentation
-    class ChemicalFormula
+    class Configuration
     class ElectronicState
-    class GlobalSymmetry
     class ModelSystem
-    class ParticleState
     class Representation
+    class SystemDefinition
     Representation <|-- AlternativeRepresentation
-    Representation <|-- ModelSystem
-    ModelSystem *-- AlternativeRepresentation : representations
-    ModelSystem *-- ChemicalFormula : chemical_formula
-    ModelSystem *-- ElectronicState : electronic_state
-    ModelSystem *-- GlobalSymmetry : symmetry
-    ModelSystem *-- ParticleState : particle_states
+    Configuration *-- AlternativeRepresentation : representations
+    ModelSystem *-- Configuration : configurations
+    ModelSystem *-- SystemDefinition : system_definitions
+    SystemDefinition *-- ElectronicState : electronic_state
 ```
 
 <p class="uml-legend__title">Legend</p>
@@ -41,25 +38,54 @@ classDiagram
 
 | Section | Description | MetaInfo |
 |---|---|---|
-| `ModelSystem` | Model system used as an input for simulating the material. | [Open in MetaInfo browser](https://nomad-lab.eu/prod/v1/develop/gui/analyze/metainfo/nomad_simulations/section_definitions@nomad_simulations.schema_packages.model_system.ModelSystem){:target="_blank"} |
+| `ModelSystem` | Container of the structures of one simulated system. | [Open in MetaInfo browser](https://nomad-lab.eu/prod/v1/develop/gui/analyze/metainfo/nomad_simulations/section_definitions@nomad_simulations.schema_packages.model_system.ModelSystem){:target="_blank"} |
 
 | Quantity | Type | Description |
 |---|---|---|
-| `name` | m_str(str) | Any verbose naming refering to the ModelSystem. Can be left empty if it is a simple crystal or it can be filled up. For example, an heterostructure of graphene (G) sandwiched in between hexagonal boron nitrides (hBN) slabs could be named 'hBN/G/hBN'. |
-| `type` | Enum | Type of the system (atom, bulk, surface, etc.) which is determined by the normalizer. |
-| `dimensionality` | m_int32(int32) | Dimensionality of the system: 0, 1, 2, or 3 dimensions. For atomistic systems this is automatically evaluated by using the topology-scaling algorithm: https://doi.org/10.1103/PhysRevLett.118.106101. |
-| `is_representative` | m_bool(bool) | <details><summary>If the model system section is the one representative of the computational simulation.</summary>If the model system section is the one representative of the computational simulation.<br>Defaults to False. A parser chooses the representative system by flagging it. If<br>none are flagged, the representative system defaults to the last system; if several<br>are, it is corrected to the last flagged one. `Simulation.normalize()` enforces<br>this. If set to True,<br>the `ModelSystem.normalize()` function is ran (otherwise, it is not).</details> |
-| `time_step` | m_int32(int32) | Specific time snapshot of the ModelSystem. The time evolution is then encoded in a list of ModelSystems under Computation where for each element this quantity defines the time step. |
-| `branch_label` | m_str(str) | Label of the specific branch in the hierarchical `ModelSystem` tree. |
-| `branch_depth` | m_int32(int32) | Index refering to the depth of a branch in the hierarchical `ModelSystem` tree. |
-| `particle_indices` | m_int32(int32) (shape: ['*']) | <details><summary>Global indices of the particles that belong to this subsystem,</summary>Global indices of the particles that belong to this subsystem,<br>counted from the representative (top-level) ModelSystem.<br>**Example (SrTiO_3 primitive cell)**<br>parent particle_states   : ['Sr', 'Ti', 'O', 'O', 'O']  # → indices 0-4<br>Ti-only subsystem      : particle_indices = [1]<br>Ti + apical-O subsystem: particle_indices = [1, 4]</details> |
-| `n_particles` | m_int32(int32) | Number of particles in the simulation. |
-| `positions` | m_float64(float64) (shape: ['*', 3]) | <details><summary>Cartesian coordinates of all particles in the system.</summary>Cartesian coordinates of all particles in the system. Values are expressed in an implicit<br>Cartesian coordinate system with axes ordered as (x, y, z). The orientation of this<br>frame is determined by the simulation code or parser that generates the data.<br>All subsystems reference these positions via particle_indices.</details> |
-| `velocities` | m_float64(float64) (shape: ['*', 3]) | Velocities of the particles: I.e., the change in cartesian coordinates of the particle position with time. |
+| `representative_configuration` | Reference | Configuration that stands for the entry, e.g. in search and on the material page. Stated by the parser; unset means unknown. |
+
+### `SystemDefinition`
+
+| Section | Description | MetaInfo |
+|---|---|---|
+| `SystemDefinition` | Identity of the simulated particles: their states, their grouping into subsystems, bonds, formulas, charge and spin, together with the periodic boundary conditions. | [Open in MetaInfo browser](https://nomad-lab.eu/prod/v1/develop/gui/analyze/metainfo/nomad_simulations/section_definitions@nomad_simulations.schema_packages.model_system.SystemDefinition){:target="_blank"} |
+
+| Quantity | Type | Description |
+|---|---|---|
+| `name` | m_str(str) | Any verbose naming refering to the system. Can be left empty if it is a simple crystal or it can be filled up. For example, an heterostructure of graphene (G) sandwiched in between hexagonal boron nitrides (hBN) slabs could be named 'hBN/G/hBN'. |
+| `type` | Enum | Type of the system (atom, bulk, surface, etc.) which is determined by the normalizer on the representative configuration. |
+| `dimensionality` | m_int32(int32) | <details><summary>Dimensionality of the system: 0, 1, 2, or 3 dimensions.</summary>Dimensionality of the system: 0, 1, 2, or 3 dimensions. For atomistic systems this<br>is automatically evaluated on the representative configuration by using the<br>topology-scaling algorithm:<br>https://doi.org/10.1103/PhysRevLett.118.106101.</details> |
+| `representative_configuration` | Reference | Configuration on which the structure-dependent properties of this system definition (`type`, `dimensionality`, `representative_symmetry`) are determined. Stated by the parser; unset means unknown. |
+| `branch_label` | m_str(str) | Label of the specific branch in the hierarchical `SystemDefinition` tree. |
+| `branch_depth` | m_int32(int32) | Index refering to the depth of a branch in the hierarchical `SystemDefinition` tree. |
+| `particle_indices` | m_int32(int32) (shape: ['*']) | <details><summary>Global indices of the particles that belong to this subsystem,</summary>Global indices of the particles that belong to this subsystem,<br>counted from the root `SystemDefinition`.<br>**Example (SrTiO_3 primitive cell)**<br>parent particle_states   : ['Sr', 'Ti', 'O', 'O', 'O']  # → indices 0-4<br>Ti-only subsystem      : particle_indices = [1]<br>Ti + apical-O subsystem: particle_indices = [1, 4]</details> |
+| `n_particles` | m_int32(int32) | Number of particles in the system. |
 | `bond_list` | m_int32(int32) (shape: ['*', 2]) | <details><summary>List of pairs of particle indices corresponding to bonded or connected sites</summary>List of pairs of particle indices corresponding to bonded or connected sites<br>(for example as defined by a force field) within this subsystem.<br>For atomistic systems these indices typically refer to atoms. For other particle<br>models they may refer to coarse-grained beads or other particle-like sites.</details> |
 | `composition_formula` | m_str(str) | <details><summary>The overall composition of the system with respect to its subsystems.</summary>The overall composition of the system with respect to its subsystems.<br>The syntax for a system composed of X and Y with x and y components of each,<br>respectively, is X(x)Y(y). At the deepest branch in the hierarchy, the<br>composition_formula is expressed in terms of the resolved particle labels.<br>Example: A system composed of 3 water molecules with the following hierarchy<br>TotalSystem<br>\|<br>group_H2O<br>\|   \|   \|<br>H2O H2O H2O<br>has the following compositional formulas at each branch:<br>branch 0, index 0: "Total_System" composition_formula = group_H2O(1)<br>branch 1, index 0: "group_H2O"    composition_formula = H2O(3)<br>branch 2, index 0: "H2O"          composition_formula = H(2)O(1)</details> |
 | `total_charge` | m_int32(int32) | Total charge of the system. |
 | `total_spin_multiplicity` | m_int_bounded(int) | <details><summary>Spin multiplicity **2S+1** of the total system.</summary>Spin multiplicity **2S+1** of the total system.<br>Here S is the total spin quantum number, so the value describes the system-level<br>total electronic state and is always a strictly positive integer:<br>singlet → 1, doublet → 2, triplet → 3</details> |
+| `periodic_boundary_conditions` | m_bool(bool) (shape: [3]) | Denotes whether periodic boundary conditions are applied. Runs over each axis. Applies to every configuration that references this system definition; those configurations need `lattice_vectors`. |
+
+### `Configuration`
+
+| Section | Description | MetaInfo |
+|---|---|---|
+| `Configuration` | One stored structure of the simulation, typically one frame of a trajectory or one step of an optimization: the particle positions and velocities, and the cell. | [Open in MetaInfo browser](https://nomad-lab.eu/prod/v1/develop/gui/analyze/metainfo/nomad_simulations/section_definitions@nomad_simulations.schema_packages.model_system.Configuration){:target="_blank"} |
+
+| Quantity | Type | Description |
+|---|---|---|
+| `step` | m_int32(int32) | Source step number of this configuration, e.g. the MD integration step or the geometry-optimization iteration. Leave unset when unknown. |
+| `system_definition` | Reference | System definition holding the identity of the particles of this configuration. Stated by the parser; unset means unknown. |
+| `positions` | m_float64(float64) (shape: ['*', 3]) | <details><summary>Cartesian coordinates of all particles in the configuration.</summary>Cartesian coordinates of all particles in the configuration. Values are expressed in<br>an implicit Cartesian coordinate system with axes ordered as (x, y, z). The orientation<br>of this frame is determined by the simulation code or parser that generates the data.<br>Subsystems of the system definition reference these positions via particle_indices.</details> |
+| `velocities` | m_float64(float64) (shape: ['*', 3]) | Velocities of the particles: I.e., the change in cartesian coordinates of the particle position with time. |
+| `coordinates_system` | Enum | <details><summary>Coordinate system convention used to interpret the positions quantity.</summary>Coordinate system convention used to interpret the positions quantity. Defaults to 'cartesian',<br>which is used in practice for almost all simulation data.<br>For 'cartesian', positions and lattice_vectors are expressed in an implicit Cartesian frame (x, y, z).<br>\| name       \| description \| dimensionalities \| coordinates \|<br>\|------------\|-------------\|------------------\|-------------\|<br>\| cartesian  \| implicit Cartesian coordinate system \| 1, 2, 3 \| x, y, z \|<br>\| cylindrical\| cylindrical symmetry \| 3 \| r, theta, z \|<br>\| spherical  \| spherical symmetry \| 3 \| r, theta, phi \|<br>\| ellipsoidal\| spherically elongated system \| 3 \| r, theta, phi \|<br>\| polar      \| spherical symmetry \| 2 \| r, theta \|</details> |
+| `lattice_vectors` | m_float64(float64) (shape: [3, 3]) | Lattice vectors of the simulated cell, stored as a 3x3 matrix where each row is a lattice vector. The first index runs over each lattice vector (a, b, c). The second index runs over the implicit Cartesian coordinate system (x, y, z), the same frame used for positions. |
+| `volume` | m_float64(float64) | Volume of a 3D real space entity. |
+| `area` | m_float64(float64) | Area of a 2D real space entity. |
+| `length` | m_float64(float64) | Total length of a 1D real space entity. |
+| `boundary_area` | m_float64(float64) | Surface area of a 3D real space entity. |
+| `boundary_length` | m_float64(float64) | Length of the boundary of a 2D real space entity. |
+| `fractional_coordinates` | m_float64(float64) (shape: ['*', 3]) | Fractional coordinates of all atoms in the configuration with respect to the lattice vectors. Values typically range from 0 to 1 within the unit cell, though atoms may lie outside this range in non-periodic directions or due to wrapping conventions. |
 
 ### `Representation`
 

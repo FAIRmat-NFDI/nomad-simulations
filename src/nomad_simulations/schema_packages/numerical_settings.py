@@ -406,37 +406,39 @@ class KSpaceFunctionalities:
         special_points = None
         for model_system in model_systems:
             # General checks to proceed with normalization
-            if not model_system.is_representative:
+            representative = model_system.representative_configuration
+            if representative is None or representative.system_definition is None:
                 continue
+            definition = representative.system_definition
             # Symmetry is now a single subsection, not a list
             # Extract bravais_lattice if symmetry exists, otherwise use None
             bravais_lattice = (
-                model_system.symmetry.bravais_lattice
-                if model_system.symmetry is not None
+                definition.representative_symmetry.bravais_lattice
+                if definition.representative_symmetry is not None
                 else None
             )
 
-            if model_system.representations is None:
-                logger.warning('Could not find `ModelSystem.representations`.')
+            if representative.representations is None:
+                logger.warning('Could not find `Configuration.representations`.')
                 continue
             prim_index = None
-            for index, atomic_cell in enumerate(model_system.representations):
+            for index, atomic_cell in enumerate(representative.representations):
                 if atomic_cell.name == 'primitive':
                     prim_index = index
                     break
             if prim_index is None:
                 logger.warning(
-                    'Could not find primitive representation under `ModelSystem.representations`.'
+                    'Could not find primitive representation under `Configuration.representations`.'
                 )
                 continue
             # `(cell, scaled_positions, numbers)` straight from the schema, in the
             # format SeeKpath and spglib consume (no ASE round-trip).
-            structure = model_system.to_structure_tuple(
+            structure = representative.to_structure_tuple(
                 representation_index=prim_index, logger=logger
             )
             if structure is None:
                 logger.warning(
-                    'Could not build the structure tuple for SeeKpath from the `ModelSystem`.'
+                    'Could not build the structure tuple for SeeKpath from the `Configuration`.'
                 )
                 continue
 
@@ -671,11 +673,15 @@ class KMesh(Mesh):
 
         for model_system in model_systems:
             # General checks to proceed with normalization
-            if not model_system.is_representative:
+            representative = model_system.representative_configuration
+            if representative is None or representative.system_definition is None:
                 continue
+            definition = representative.system_definition
             # TODO extend this for other dimensions (@ndaelman-hu)
-            if model_system.type != 'bulk':
-                logger.warning('`ModelSystem.type` is not describing a bulk system.')
+            if definition.type != 'bulk':
+                logger.warning(
+                    '`SystemDefinition.type` is not describing a bulk system.'
+                )
                 continue
 
             # Resolve `k_line_density`
@@ -1052,16 +1058,20 @@ class KSpace(NumericalSettings):
             return None
         for model_system in model_systems:
             # General checks to proceed with normalization
-            if not model_system.is_representative:
+            representative = model_system.representative_configuration
+            if representative is None or representative.system_definition is None:
                 continue
+            definition = representative.system_definition
 
             # TODO extend this for other dimensions (@ndaelman-hu)
-            if model_system.type is not None and model_system.type != 'bulk':
-                logger.warning('`ModelSystem.type` is not describing a bulk system.')
+            if definition.type is not None and definition.type != 'bulk':
+                logger.warning(
+                    '`SystemDefinition.type` is not describing a bulk system.'
+                )
                 continue
 
-            _, _, lattice_vectors, _ = model_system.extract_cartesian_structure(
-                representation_index=0 if model_system.representations else None,
+            _, _, lattice_vectors, _ = representative.extract_cartesian_structure(
+                representation_index=0 if representative.representations else None,
                 logger=logger,
             )
             if lattice_vectors is None:

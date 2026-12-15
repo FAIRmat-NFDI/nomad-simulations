@@ -10,7 +10,7 @@ from structlog.stdlib import BoundLogger
 
 from nomad_simulations.schema_packages.data_types import positive_float
 from nomad_simulations.schema_packages.model_method import ModelMethod
-from nomad_simulations.schema_packages.model_system import ModelSystem
+from nomad_simulations.schema_packages.model_system import Configuration
 from nomad_simulations.schema_packages.properties import ElectronicDensityOfStates
 from nomad_simulations.schema_packages.utils import log
 from nomad_simulations.schema_packages.workflow.trajectory import (
@@ -657,9 +657,9 @@ class SimulationWorkflowModel(ArchiveSection):
     _label = 'Input model'
 
     initial_system = Quantity(
-        type=ModelSystem,
+        type=Configuration,
         description="""
-        Reference to the input model_system.
+        Reference to the input configuration.
         """,
     )
 
@@ -679,8 +679,12 @@ class SimulationWorkflowModel(ArchiveSection):
             return
 
         # set references to initial system and method
-        if not self.initial_system and archive.data.model_system:
-            self.initial_system = archive.data.model_system[0]
+        if (
+            not self.initial_system
+            and archive.data.model_system
+            and archive.data.model_system[0].configurations
+        ):
+            self.initial_system = archive.data.model_system[0].configurations[0]
         if not self.initial_method and archive.data.model_method:
             self.initial_method = archive.data.model_method[0]
 
