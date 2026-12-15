@@ -164,8 +164,8 @@ def generate_model_system(
             atom_state.normalize(EntryArchive(), logger)
             atoms_state.append(atom_state)
 
-        for state in atoms_state:
-            model_system.particle_states.append(state)
+        for atom_state in atoms_state:
+            model_system.particle_states.append(atom_state)
     return model_system
 
 

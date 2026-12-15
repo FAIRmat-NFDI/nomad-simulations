@@ -1,3 +1,5 @@
+from typing import TypedDict, Unpack
+
 import numpy as np
 import pytest
 from nomad.datamodel import EntryArchive
@@ -492,8 +494,19 @@ class TestMultireferenceMethods:
         assert list(mref.n_roots_per_multiplicity) == [2, 3]
 
 
-def build_local_correlation_space(**overrides) -> LocalCorrelationSpace:
-    space_kwargs = {
+class _LocalCorrelationSpaceFields(TypedDict, total=False):
+    space_kind: str | None
+    occupied_tuple_kind: str | None
+    virtual_space_type: str | None
+    excitation_order: int | None
+    n_defining_orbitals: int | None
+    n_orbitals: int | None
+
+
+def build_local_correlation_space(
+    **overrides: Unpack[_LocalCorrelationSpaceFields],
+) -> LocalCorrelationSpace:
+    space_kwargs: _LocalCorrelationSpaceFields = {
         'space_kind': 'occupied_domain',
         'occupied_tuple_kind': 'pair',
         'excitation_order': 2,
@@ -717,7 +730,7 @@ class TestCC:
         ],
     )
     def test_local_correlation_space_normalize_validates_space_fields(
-        self, caplog, kwargs: dict[str, str | None], expected_warning: str
+        self, caplog, kwargs: _LocalCorrelationSpaceFields, expected_warning: str
     ):
         import logging
 

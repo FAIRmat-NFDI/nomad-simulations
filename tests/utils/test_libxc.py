@@ -29,12 +29,12 @@ def _norm_alias_key(s: str) -> str:
     return s
 
 
-def test_registry_lookup_unknown_returns_none():
+def test_registry_lookup_unknown_returns_none() -> None:
     assert libxc_registry.lookup_by_label('XC_DOES_NOT_EXIST_12345') is None
     assert libxc_registry.lookup_by_id(999_999_999) is None
 
 
-def test_aliases_reference_only_registry_labels():
+def test_aliases_reference_only_registry_labels() -> None:
     aliases = _load_aliases()
     registry_labels = _load_registry_labels()
     referenced: set[str] = set()
@@ -53,7 +53,7 @@ def test_aliases_reference_only_registry_labels():
     )
 
 
-def test_aliases_have_no_key_collisions_after_normalization():
+def test_aliases_have_no_key_collisions_after_normalization() -> None:
     aliases = _load_aliases()
     collisions: dict[str, list[str]] = {}
 
@@ -71,7 +71,7 @@ def test_aliases_have_no_key_collisions_after_normalization():
     assert not collisions, f'aliases.json has normalized key collisions: {collisions}'
 
 
-def test_rung_hints_are_structurally_valid():
+def test_rung_hints_are_structurally_valid() -> None:
     aliases = _load_aliases()
     fallbacks = aliases.get('FALLBACK_BY_RUNG', {})
     hints = aliases.get('RUNG_HINT', {})
