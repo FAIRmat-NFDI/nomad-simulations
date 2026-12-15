@@ -1,7 +1,6 @@
 from typing import TYPE_CHECKING
 
 import numpy as np
-import pint
 from nomad.metainfo import Quantity, SubSection
 
 from nomad_simulations.schema_packages import _get_plugin_configuration
@@ -42,7 +41,7 @@ class ElectronicBandStructure(ElectronicEigenvalues):
         """,
     )
 
-    def resolve_reciprocal_cell(self) -> pint.Quantity | None:
+    def resolve_reciprocal_cell(self) -> KSpace:
         """
         Resolve the reciprocal cell from the `KSpace` numerical settings section.
         """
