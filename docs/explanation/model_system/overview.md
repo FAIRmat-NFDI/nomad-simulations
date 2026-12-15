@@ -56,6 +56,8 @@ The `particle_states` subsection contains `ParticleState` instances (typically `
 --8<-- "snippets/explanation/model_system/model_system/block_01.py"
 ```
 
+The order of `particle_states` is the particle order of the system definition. Every configuration that references it through `Configuration.system_definition` lists its `positions`, `velocities` and `fractional_coordinates` in that order, and subsystems select particles through `particle_indices` into the same order.
+
 Each `AtomState` can include electronic structure information through the `electronic_state` field. See [Electronic States](electronic_states.md) for details on describing electronic configurations.
 
 ### Alternative Representations

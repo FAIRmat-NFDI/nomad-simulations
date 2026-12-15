@@ -1268,9 +1268,7 @@ class SystemDefinition(System):  # SlowVaryingModel
 
     A system definition varies slowly compared to the configurations that reference it,
     at worst as often. Several configurations normally reference the same system
-    definition; a run whose composition changes has several. The order of
-    `particle_states` matches the order of `positions` in every configuration that
-    references this system definition.
+    definition; a run whose composition changes has several.
 
     Definitions:
         - `name` refers to all the verbose and user-dependent naming of the system,
@@ -1870,8 +1868,7 @@ class Configuration(ArchiveSection):  # FastVaryingModel
     step of an optimization: the particle positions and velocities, and the cell.
 
     A configuration varies quickly compared to the system definition it references in
-    `system_definition`, which holds the identity of its particles. The order of
-    `positions` matches the order of `particle_states` in that system definition.
+    `system_definition`, which holds the identity of its particles.
 
     Alternative cells of this configuration (e.g., primitive and conventional) are
     stored in `representations`.
@@ -1891,6 +1888,8 @@ class Configuration(ArchiveSection):  # FastVaryingModel
         type=Reference(SystemDefinition.m_def),
         description="""
         System definition holding the identity of the particles of this configuration.
+        The particle order of `positions`, `velocities` and `fractional_coordinates` is
+        the order of `particle_states` in the referenced system definition.
         Stated by the parser; unset means unknown.
         """,
     )
@@ -1903,7 +1902,8 @@ class Configuration(ArchiveSection):  # FastVaryingModel
         Cartesian coordinates of all particles in the configuration. Values are expressed in
         an implicit Cartesian coordinate system with axes ordered as (x, y, z). The orientation
         of this frame is determined by the simulation code or parser that generates the data.
-        Subsystems of the system definition reference these positions via particle_indices.
+        Particles are in the order of `particle_states` in the referenced `system_definition`;
+        subsystems of that system definition reference these positions via particle_indices.
         """,
     )
 
