@@ -324,25 +324,27 @@ class ElectronicDensityOfStates(DOSProfile):
             (Optional[float]): The normalization factor.
         """
         logger = self.resolve_normalization_factor.__annotations__['logger']
-        configuration = get_related_section(self, 'm_parent.model_system_ref', logger)
-        if configuration is None or configuration.system_definition is None:
+        config_section = get_related_section(self, 'm_parent.model_system_ref', logger)
+        if config_section is None or config_section.system_definition is None:
             logger.warning(
                 'Could not resolve the system definition of the referenced `Configuration` in the `Outputs`.'
             )
             return None
-        model_system = configuration.system_definition
+        system_definition = config_section.system_definition
 
-        # Instead of self.m_parent, use model_system for particle_states
+        # Instead of self.m_parent, use system_definition for particle_states
         if (
-            model_system.particle_states is None
-            or len(model_system.particle_states) == 0
+            system_definition.particle_states is None
+            or len(system_definition.particle_states) == 0
         ):
             logger.warning(
                 'Could not resolve the `particle_states` from the referenced SystemDefinition.'
             )
             return None
 
-        atomic_numbers = [atom.atomic_number for atom in model_system.particle_states]
+        atomic_numbers = [
+            atom.atomic_number for atom in system_definition.particle_states
+        ]
 
         # Compute normalization_factor. If spin_channel is set, assume spin-polarized system.
         if self.spin_channel is not None:
