@@ -26,8 +26,8 @@ from nomad_simulations.schema_packages.basis_set import (
 from nomad_simulations.schema_packages.general import Simulation
 from nomad_simulations.schema_packages.model_method import HamiltonianTerm, ModelMethod
 from nomad_simulations.schema_packages.model_system import (
-    AlternativeRepresentation,
     ModelSystem,
+    SystemDefinition,
 )
 from nomad_simulations.schema_packages.particle_state import AtomState
 from tests.conftest import refs_apw
@@ -122,12 +122,12 @@ def test_cutoff_failure(
 @pytest.mark.parametrize(
     'ref_index, species_def, cutoff',
     [
-        (0, {}, None),
-        (1, {}, 500.0),
-        (
+        pytest.param(0, {}, None, id='no-cutoff'),
+        pytest.param(1, {}, 500.0, id='cutoff-only'),
+        pytest.param(
             2,
             {
-                '/data/model_system/0/particle_states/0': {
+                '/data/model_system/system_definitions/0/particle_states/0': {
                     'r': 1,
                     'l_max': 2,
                     'orb_d_o': [[0]],
@@ -135,6 +135,7 @@ def test_cutoff_failure(
                 }
             },
             500.0,
+            id='muffin-tin-species',
         ),
     ],
 )
@@ -144,12 +145,13 @@ def test_full_apw(
     """Test the composite structure of APW basis sets."""
     entry = EntryArchive(
         data=Simulation(
-            model_system=[
-                ModelSystem(
-                    representations=[AlternativeRepresentation()],
-                    particle_states=[AtomState(chemical_symbol='H')],
-                )
-            ],
+            model_system=ModelSystem(
+                system_definitions=[
+                    SystemDefinition(
+                        particle_states=[AtomState(chemical_symbol='H')],
+                    )
+                ]
+            ),
             model_method=[ModelMethod(numerical_settings=[])],
         )
     )
@@ -704,27 +706,30 @@ def test_ecp_metadata_length_mismatch() -> None:
 def test_additional_basis_functions_assigned_to_subset_of_atoms() -> None:
     entry = EntryArchive(
         data=Simulation(
-            model_system=[
-                ModelSystem(
-                    representations=[AlternativeRepresentation()],
-                    particle_states=[
-                        AtomState(chemical_symbol='O'),  # idx 0
-                        AtomState(chemical_symbol='H'),  # idx 1
-                        AtomState(chemical_symbol='H'),  # idx 2
-                    ],
-                )
-            ],
+            model_system=ModelSystem(
+                system_definitions=[
+                    SystemDefinition(
+                        particle_states=[
+                            AtomState(chemical_symbol='O'),  # idx 0
+                            AtomState(chemical_symbol='H'),  # idx 1
+                            AtomState(chemical_symbol='H'),  # idx 2
+                        ],
+                    )
+                ]
+            ),
             model_method=[ModelMethod(numerical_settings=[])],
         )
     )
     numerical_settings = entry.data.model_method[0].numerical_settings
 
-    o_ref = '/data/model_system/0/particle_states/0'
-    h1_ref = '/data/model_system/0/particle_states/1'
-    h2_ref = '/data/model_system/0/particle_states/2'
+    o_ref = '/data/model_system/system_definitions/0/particle_states/0'
+    h1_ref = '/data/model_system/system_definitions/0/particle_states/1'
+    h2_ref = '/data/model_system/system_definitions/0/particle_states/2'
 
     acb_oxygen_extra = AtomCenteredBasisSet(
-        species_scope=[entry.data.model_system[0].particle_states[0]],
+        species_scope=[
+            entry.data.model_system.system_definitions[0].particle_states[0]
+        ],
         basis_set='user-extra-O',
         type='GTO',
         role='orbital',
@@ -741,8 +746,8 @@ def test_additional_basis_functions_assigned_to_subset_of_atoms() -> None:
 
     acb_hydrogen_extra = AtomCenteredBasisSet(
         species_scope=[
-            entry.data.model_system[0].particle_states[1],
-            entry.data.model_system[0].particle_states[2],
+            entry.data.model_system.system_definitions[0].particle_states[1],
+            entry.data.model_system.system_definitions[0].particle_states[2],
         ],
         basis_set='user-extra-H',
         type='GTO',
@@ -844,19 +849,20 @@ def test_mixed_orbital_aux_ecp() -> None:
     """
     entry = EntryArchive(
         data=Simulation(
-            model_system=[
-                ModelSystem(
-                    representations=[AlternativeRepresentation()],
-                    particle_states=[
-                        AtomState(
-                            chemical_symbol='H'
-                        ),  # /data/model_system/0/particle_states/0
-                        AtomState(
-                            chemical_symbol='O'
-                        ),  # /data/model_system/0/particle_states/1
-                    ],
-                )
-            ],
+            model_system=ModelSystem(
+                system_definitions=[
+                    SystemDefinition(
+                        particle_states=[
+                            AtomState(
+                                chemical_symbol='H'
+                            ),  # /data/model_system/system_definitions/0/particle_states/0
+                            AtomState(
+                                chemical_symbol='O'
+                            ),  # /data/model_system/system_definitions/0/particle_states/1
+                        ],
+                    )
+                ]
+            ),
             model_method=[
                 ModelMethod(
                     contributions=[
@@ -870,16 +876,16 @@ def test_mixed_orbital_aux_ecp() -> None:
         )
     )
 
-    h_ref = '/data/model_system/0/particle_states/0'
-    o_ref = '/data/model_system/0/particle_states/1'
+    h_ref = '/data/model_system/system_definitions/0/particle_states/0'
+    o_ref = '/data/model_system/system_definitions/0/particle_states/1'
 
     orbital_bs = AtomCenteredBasisSet(
         basis_set='def2-SVP',
         type='GTO',
         role='orbital',
         species_scope=[
-            entry.data.model_system[0].particle_states[0],
-            entry.data.model_system[0].particle_states[1],
+            entry.data.model_system.system_definitions[0].particle_states[0],
+            entry.data.model_system.system_definitions[0].particle_states[1],
         ],
         functional_compositions=[
             AtomCenteredFunction(
@@ -899,8 +905,8 @@ def test_mixed_orbital_aux_ecp() -> None:
         type='GTO',
         role='auxiliary_scf',
         species_scope=[
-            entry.data.model_system[0].particle_states[0],
-            entry.data.model_system[0].particle_states[1],
+            entry.data.model_system.system_definitions[0].particle_states[0],
+            entry.data.model_system.system_definitions[0].particle_states[1],
         ],
         functional_compositions=[
             AtomCenteredFunction(
@@ -917,7 +923,9 @@ def test_mixed_orbital_aux_ecp() -> None:
 
     ecp_o = EffectiveCorePotential(
         ecp_name='ccECP-O',
-        species_scope=[entry.data.model_system[0].particle_states[1]],
+        species_scope=[
+            entry.data.model_system.system_definitions[0].particle_states[1]
+        ],
         z_core=[10],
         max_ang_mom_plus_1=[3],
         ecp_num=2,

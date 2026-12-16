@@ -2,7 +2,7 @@ import pytest
 from nomad.datamodel.metainfo.workflow import Link, Task
 from nomad.units import ureg
 
-from nomad_simulations.schema_packages.model_system import ModelSystem
+from nomad_simulations.schema_packages.model_system import Configuration, ModelSystem
 from nomad_simulations.schema_packages.outputs import Outputs, SCFSteps
 from nomad_simulations.schema_packages.properties.energies import TotalEnergy
 from nomad_simulations.schema_packages.workflow.general import EnergyConvergenceTarget
@@ -178,23 +178,25 @@ class TestGeometryOptimization:
         self, logger, archive
     ):
         """Test task creation from model_system when outputs not available (CLI context)."""
-        # Set up archive with model_systems but no outputs (simulates CLI/parser context)
-        archive.data.model_system = [ModelSystem(), ModelSystem(), ModelSystem()]
+        # Set up archive with configurations but no outputs (simulates CLI/parser context)
+        archive.data.model_system = ModelSystem(
+            configurations=[Configuration(), Configuration(), Configuration()]
+        )
         archive.data.outputs = []  # Empty outputs - CLI context scenario
 
         workflow = GeometryOptimization()
         workflow.normalize(archive, logger)
 
         # Verify tasks were created from model_system
-        assert len(workflow.tasks) == 3, 'Should create 3 tasks from 3 model systems'
+        assert len(workflow.tasks) == 3, 'Should create 3 tasks from 3 configurations'
         assert all(t.name.startswith('Step') for t in workflow.tasks), (
             'Task names should follow pattern'
         )
         assert all(len(t.outputs) == 1 for t in workflow.tasks), (
             'Each task should have one output link'
         )
-        assert workflow.tasks[0].outputs[0].name == 'Model System', (
-            'Output should be linked to Model System'
+        assert workflow.tasks[0].outputs[0].name == 'Configuration', (
+            'Output should be linked to Configuration'
         )
 
     def test_create_task_for_output_without_scf_steps(self, logger, archive):
@@ -331,14 +333,16 @@ class TestGeometryOptimization:
 
     def test_map_tasks_from_model_system(self, logger, archive):
         """Test _map_tasks_from_model_system helper method directly."""
-        archive.data.model_system = [ModelSystem(), ModelSystem()]
+        archive.data.model_system = ModelSystem(
+            configurations=[Configuration(), Configuration()]
+        )
         workflow = GeometryOptimization()
 
         workflow._map_tasks_from_model_system(archive, logger)
 
         assert len(workflow.tasks) == 2
         assert all(t.name.startswith('Step') for t in workflow.tasks)
-        assert all(t.outputs[0].name == 'Model System' for t in workflow.tasks)
+        assert all(t.outputs[0].name == 'Configuration' for t in workflow.tasks)
 
     def test_map_tasks_from_outputs(self, logger, archive):
         """Test _map_tasks_from_outputs helper method directly."""

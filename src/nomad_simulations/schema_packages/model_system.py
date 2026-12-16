@@ -998,9 +998,7 @@ class GlobalCrystalSymmetry(GlobalSymmetry):
         """
         symmetry = {}
         try:
-            ase_atoms = configuration_section.to_ase_atoms(
-                representation_index=None, logger=logger
-            )
+            ase_atoms = configuration_section.to_ase_atoms(logger=logger)
             symmetry_analyzer = SymmetryAnalyzer(
                 ase_atoms, symmetry_tol=configuration.symmetry_tolerance
             )
@@ -1804,9 +1802,6 @@ class Configuration(ArchiveSection):  # FastVaryingModel
 
     A configuration varies quickly compared to the system definition it references in
     `system_definition`, which holds the identity of its particles.
-
-    Alternative cells of this configuration (e.g., primitive and conventional) are
-    stored in `representations`.
     """
 
     normalizer_level = 0
@@ -1946,14 +1941,6 @@ class Configuration(ArchiveSection):  # FastVaryingModel
         """,
     )
 
-    representations = SubSection(
-        sub_section=AlternativeRepresentation.m_def,
-        repeats=True,
-        description="""
-        Alternative representations of this configuration, e.g., in a different simulation box or crystal cell.
-        """,
-    )
-
     def compute_fractional_coordinates(
         self,
         positions: np.ndarray | None = None,
@@ -2008,29 +1995,22 @@ class Configuration(ArchiveSection):  # FastVaryingModel
             return None
 
     @log
-    def to_structure_tuple(
-        self, representation_index: int | None = None
-    ) -> tuple[list, list, list] | None:
+    def to_structure_tuple(self) -> tuple[list, list, list] | None:
         """
         Build the ``(cell, scaled_positions, atomic_numbers)`` tuple consumed by
         spglib and SeeKpath directly from the schema, without an ASE round-trip.
 
-        The cell (in angstrom) is taken from ``representations[representation_index]``
-        when an index is given, otherwise from the configuration's ``lattice_vectors``.
+        The cell (in angstrom) is the configuration's ``lattice_vectors``.
         Positions are the Cartesian ``positions`` expressed in fractional
         coordinates of that cell. Returns ``None`` if the labels are not all valid
         chemical symbols, the cell or positions are missing, or conversion fails.
 
         Args:
-            representation_index: Index of the alternative representation to use.
             logger: Logger used for extraction and conversion diagnostics.
         """
         logger = self.to_structure_tuple.__annotations__['logger']
         atomic_numbers, positions, lattice_vectors, _ = (
-            self.extract_cartesian_structure(
-                representation_index=representation_index,
-                logger=logger,
-            )
+            self.extract_cartesian_structure(logger=logger)
         )
         if atomic_numbers is None or positions is None or lattice_vectors is None:
             return None
@@ -2040,21 +2020,11 @@ class Configuration(ArchiveSection):  # FastVaryingModel
     @log(default=(None, None, None, None))
     def extract_cartesian_structure(
         self,
-        # TODO: does any reader need an alternative representation here? If not, remove
-        # `representation_index` (also from `to_ase_atoms` and `to_structure_tuple`).
-        representation_index: int | None = None,
         return_symbols: bool = False,
     ) -> tuple[list, list, list, list] | tuple[None, None, None, None]:
         """Extract structural information for ASE (to_ase_atoms), spglib, and SeeKpath.
 
         Args:
-            representation_index: Index of the alternative representation to use for cell geometry.
-                                 - None (default): Uses the cell of this configuration
-                                   (lattice_vectors) and the periodic_boundary_conditions
-                                   of its system definition
-                                 - int: Uses the alternative representation at Configuration.representations[index]
-                                   This allows conversion of primitive cells, conventional cells, or other
-                                   geometric views to ASE format while keeping the same atomic positions.
             return_symbols: Return chemical symbols when true and atomic numbers otherwise (default).
             logger: Logger used when extracting the structure.
 
@@ -2074,10 +2044,8 @@ class Configuration(ArchiveSection):  # FastVaryingModel
         Uses:
           - particle_states of the system definition to obtain chemical symbols for ASE
             conversion; all resolved labels must be valid element symbols
-          - positions of this configuration (never from representations)
-          - lattice vectors from this configuration and periodic boundary conditions from its
-            system definition (if representation_index=None), or both from the specified
-            alternative representation (if representation_index is an integer)
+          - positions and lattice vectors of this configuration
+          - periodic boundary conditions of its system definition
         """
         DEFAULT_PBC = [False, False, False]
         RETURN_NONE = (None, None, None, None)
@@ -2110,47 +2078,16 @@ class Configuration(ArchiveSection):  # FastVaryingModel
             positions = self.positions.to('angstrom').magnitude
 
         # lattice vectors and PBC
-        if representation_index is None:
-            logger.info('Using the configuration cell (no representation specified).')
-            if definition.periodic_boundary_conditions is not None:
-                pbc = definition.periodic_boundary_conditions
-            else:
-                pbc = DEFAULT_PBC
-
-            if self.lattice_vectors is not None:
-                lattice_vectors = self.lattice_vectors.to('angstrom').magnitude
-            else:
-                logger.info('No lattice_vectors found in the configuration.')
-                lattice_vectors = None
+        if definition.periodic_boundary_conditions is not None:
+            pbc = definition.periodic_boundary_conditions
         else:
-            # Use specified representation
-            if not self.representations:
-                logger.info('No representations available in Configuration.')
-            if representation_index >= len(self.representations):
-                logger.debug(
-                    'Representation index out of range.',
-                    representation_index=representation_index,
-                    available_range=range(len(self.representations)),
-                )
+            pbc = DEFAULT_PBC
 
-            cell_section = self.representations[representation_index]
-
-            if cell_section.periodic_boundary_conditions is None:
-                logger.info(
-                    f'Representation[{representation_index}] periodic_boundary_conditions not found; using default {DEFAULT_PBC}.'
-                )
-                pbc = DEFAULT_PBC
-            else:
-                pbc = cell_section.periodic_boundary_conditions
-
-            if cell_section.lattice_vectors is not None:
-                lattice_vectors = cell_section.lattice_vectors.to('angstrom').magnitude
-            else:
-                logger.info(
-                    'No lattice_vectors found in representations.',
-                    representation_index=representation_index,
-                )
-                lattice_vectors = None
+        if self.lattice_vectors is not None:
+            lattice_vectors = self.lattice_vectors.to('angstrom').magnitude
+        else:
+            logger.info('No lattice_vectors found in the configuration.')
+            lattice_vectors = None
 
         # Metainfo can store unset geometry as empty arrays.
         if len(pbc) == 0:
@@ -2162,10 +2099,7 @@ class Configuration(ArchiveSection):  # FastVaryingModel
         return labels, positions, lattice_vectors, pbc
 
     @log
-    def to_ase_atoms(
-        self,
-        representation_index: int | None = None,
-    ) -> 'ase.Atoms | None':
+    def to_ase_atoms(self) -> 'ase.Atoms | None':
         """
         Generate an ASE `Atoms` object from an atomistic configuration and its system definition.
 
@@ -2173,7 +2107,6 @@ class Configuration(ArchiveSection):  # FastVaryingModel
         See its docstrings for details on the fields used.
 
         Args:
-            representation_index: Index of the alternative representation to use for cell geometry.
             logger: Logger used when extracting the structure.
 
         Returns:
@@ -2181,11 +2114,7 @@ class Configuration(ArchiveSection):  # FastVaryingModel
         """
         logger = self.to_ase_atoms.__annotations__['logger']
         chemical_symbols, positions, lattice_vectors, pbc = (
-            self.extract_cartesian_structure(
-                representation_index=representation_index,
-                return_symbols=True,
-                logger=logger,
-            )
+            self.extract_cartesian_structure(return_symbols=True, logger=logger)
         )
         if chemical_symbols is None or positions is None:
             return None
@@ -2270,7 +2199,7 @@ class ModelSystem(ArchiveSection):
           conditions against the presence of lattice vectors.
         - For each atomic system definition, derive `type`, `dimensionality` and
           `representative_symmetry` from its representative configuration, and add the
-          primitive and conventional cells and the local symmetry to that configuration.
+          local symmetry to that configuration.
 
         Both lists are normalized before this container, so the representative
         configurations are final here, and every write stays within this container.
@@ -2332,8 +2261,7 @@ class ModelSystem(ArchiveSection):
         representative configuration.
 
         Sets `type` and `dimensionality` on the system definition and, for bulk systems,
-        its `representative_symmetry`. Adds the cell extents, the primitive and
-        conventional `representations` and the `local_symmetry` to the configuration.
+        its `representative_symmetry`, and adds the `local_symmetry` to the configuration.
 
         Args:
             definition: The system definition to complete.
@@ -2353,17 +2281,17 @@ class ModelSystem(ArchiveSection):
             definition.resolve_system_type_and_dimensionality(ase_atoms, logger)
         )
 
-        # Create the Symmetry section and add the primitive and conventional cells
+        # Create the Symmetry section
         if definition.type == 'bulk' and definition.representative_symmetry is None:
             symmetry = GlobalCrystalSymmetry()
             definition.representative_symmetry = symmetry
-            primitive_cell, conventional_cell = symmetry.resolve_bulk_symmetry(
+            # The primitive and conventional cells returned here are by-products of the
+            # same symmetry analysis, but the layout has no place for them, so they are
+            # discarded. Readers that need them (e.g., structures in `results`) have to
+            # run the analysis again on the representative configuration.
+            _primitive_cell, _conventional_cell = symmetry.resolve_bulk_symmetry(
                 configuration_section=representative, logger=logger
             )
-            if primitive_cell:
-                representative.representations.append(primitive_cell)
-            if conventional_cell:
-                representative.representations.append(conventional_cell)
 
     @log
     @staticmethod

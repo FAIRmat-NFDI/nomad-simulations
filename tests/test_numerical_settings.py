@@ -6,6 +6,7 @@ from nomad.datamodel import EntryArchive
 from nomad.units import ureg
 from structlog.testing import CapturingLogger
 
+from nomad_simulations.schema_packages.model_system import ModelSystem
 from nomad_simulations.schema_packages.numerical_settings import (
     EmpiricalDispersionKnob,
     EmpiricalDispersionSettings,
@@ -21,36 +22,44 @@ from .conftest import generate_k_line_path, generate_k_space_simulation
 from .data_kpoint_structures import KPOINT_STRUCTURES
 
 
-def make_kpoint_model_system(
-    atoms, bravais_lattice=None, representation_names=('primitive',)
-):
+def make_kpoint_model_system(atoms, bravais_lattice=None):
     """
     SimpleNamespace stand-in for a normalized `ModelSystem`, exposing only what
-    `resolve_high_symmetry_points` consumes. `to_structure_tuple` asserts it is
-    queried with the index of the `primitive` representation, and returns the
-    `(cell, scaled_positions, numbers)` tuple derived from the given ASE atoms.
+    `resolve_high_symmetry_points` consumes: the representative configuration and
+    its system definition. `to_structure_tuple` returns the `(cell, scaled_positions,
+    numbers)` tuple derived from the given ASE atoms.
     """
-    prim_index = representation_names.index('primitive')
     structure = (
         atoms.get_cell().tolist(),
         atoms.get_scaled_positions().tolist(),
         atoms.get_atomic_numbers().tolist(),
     )
 
-    def to_structure_tuple(representation_index, *, logger):
-        assert representation_index == prim_index
+    def to_structure_tuple(*, logger):
         return structure
 
-    return SimpleNamespace(
-        is_representative=True,
-        symmetry=(
+    definition = SimpleNamespace(
+        representative_symmetry=(
             SimpleNamespace(bravais_lattice=bravais_lattice)
             if bravais_lattice is not None
             else None
         ),
-        representations=[SimpleNamespace(name=name) for name in representation_names],
+    )
+    configuration = SimpleNamespace(
+        system_definition=definition,
         to_structure_tuple=to_structure_tuple,
     )
+    return SimpleNamespace(representative_configuration=configuration)
+
+
+def unset_representative(model_system: ModelSystem) -> None:
+    """
+    Remove the representative configuration of the container and of its system
+    definitions, so that no representative is stated.
+    """
+    model_system.representative_configuration = None
+    for definition in model_system.system_definitions:
+        definition.representative_configuration = None
 
 
 class TestLocalCorrelationThreshold:
@@ -81,25 +90,28 @@ class TestKSpace:
     """
 
     @pytest.mark.parametrize(
-        'system_type, is_representative, reciprocal_lattice_vectors, model_systems, result',
+        'system_type, representative_stated, reciprocal_lattice_vectors, model_systems, result',
         [
-            ('bulk', False, None, 'default', None),
-            ('atom', True, None, 'default', None),
-            (
+            pytest.param(
+                'bulk', False, None, 'default', None, id='no_representative_stated'
+            ),
+            pytest.param('atom', True, None, 'default', None, id='not_bulk'),
+            pytest.param(
                 'bulk',
                 True,
                 [[1, 0, 0], [0, 1, 0], [0, 0, 1]],
                 'default',
                 [[1, 0, 0], [0, 1, 0], [0, 0, 1]],
+                id='reciprocal_lattice_vectors_given',
             ),
             # Test None model_systems case
-            ('bulk', True, None, None, None),
+            pytest.param('bulk', True, None, None, None, id='no_model_system'),
         ],
     )
     def test_normalize(
         self,
         system_type: str | None,
-        is_representative: bool,
+        representative_stated: bool,
         reciprocal_lattice_vectors: list[list[float]] | None,
         model_systems: str | None,
         result: list[list[float]],
@@ -109,9 +121,10 @@ class TestKSpace:
         """
         simulation = generate_k_space_simulation(
             system_type=system_type,
-            is_representative=is_representative,
             reciprocal_lattice_vectors=reciprocal_lattice_vectors,
         )
+        if not representative_stated:
+            unset_representative(simulation.model_system)
         k_space = simulation.model_method[0].numerical_settings[0]
         assert k_space.name == 'KSpace'
 
@@ -176,19 +189,19 @@ class TestKSpaceFunctionalities:
     @pytest.mark.parametrize(
         'model_systems_input, expected_keys',
         [
-            # Valid case: model_systems with proper symmetry
+            # Valid case: model_system with proper symmetry
             # SeeKpath may return more detailed k-point labels than ASE
-            ('valid', ['Gamma', 'M', 'R', 'X']),
+            pytest.param('valid', ['Gamma', 'M', 'R', 'X'], id='valid'),
             # Degenerate inputs must return None instead of raising
-            (None, None),
-            ('empty', None),
-            ('non_representative', None),
+            pytest.param(None, None, id='no_model_system'),
+            pytest.param('empty', None, id='empty_model_system'),
+            pytest.param('non_representative', None, id='no_representative_stated'),
         ],
     )
     def test_resolve_high_symmetry_points(self, model_systems_input, expected_keys):
         """
         Test the `resolve_high_symmetry_points` method with valid and degenerate
-        `model_systems` inputs.
+        `model_system` inputs.
 
         Note: SeeKpath (HPKOT standard) may return more detailed labels than ASE,
         e.g., distinguishing X_1, X_2 for different X-type points in the same structure.
@@ -199,19 +212,22 @@ class TestKSpaceFunctionalities:
             simulation = generate_k_space_simulation(
                 pbc=[True, True, True],
             )
-            model_systems = simulation.model_system
+            model_system = simulation.model_system
             # normalize to extract symmetry
-            simulation.model_system[0].normalize(EntryArchive(), logger)
+            simulation.model_system.normalize(EntryArchive(), logger)
         elif model_systems_input == 'empty':
-            model_systems = []
+            model_system = ModelSystem()
         elif model_systems_input == 'non_representative':
-            model_systems = [SimpleNamespace(is_representative=False)]
+            model_system = generate_k_space_simulation(
+                pbc=[True, True, True]
+            ).model_system
+            unset_representative(model_system)
         else:
-            model_systems = model_systems_input
+            model_system = model_systems_input
 
         # Testing the functionality method
         high_symmetry_points = KSpaceFunctionalities().resolve_high_symmetry_points(
-            model_systems=model_systems, logger=logger
+            model_system=model_system, logger=logger
         )
 
         if expected_keys is None:
@@ -355,7 +371,7 @@ class TestKSpaceFunctionalities:
         model_system = make_kpoint_model_system(atoms, bravais_lattice=bravais_lattice)
 
         high_symmetry_points = KSpaceFunctionalities().resolve_high_symmetry_points(
-            model_systems=[model_system], logger=logger
+            model_system=model_system, logger=logger
         )
 
         assert high_symmetry_points is not None
@@ -380,7 +396,7 @@ class TestKSpaceFunctionalities:
         )
 
         high_symmetry_points = KSpaceFunctionalities().resolve_high_symmetry_points(
-            model_systems=[make_kpoint_model_system(atoms)], logger=logger
+            model_system=make_kpoint_model_system(atoms), logger=logger
         )
 
         assert high_symmetry_points is None
@@ -521,14 +537,10 @@ class TestKSpaceFunctionalities:
             pbc=True,
         )
 
-        # `primitive` deliberately not first: locks in that the resolver queries
-        # the representation it searched for, not index 0.
-        model_system = make_kpoint_model_system(
-            atoms, representation_names=('original', 'primitive')
-        )
+        model_system = make_kpoint_model_system(atoms)
 
         high_symmetry_points = KSpaceFunctionalities().resolve_high_symmetry_points(
-            model_systems=[model_system], logger=logger
+            model_system=model_system, logger=logger
         )
 
         assert high_symmetry_points is not None
@@ -577,7 +589,7 @@ class TestKSpaceFunctionalities:
         model_system = make_kpoint_model_system(atoms)
 
         high_symmetry_points = KSpaceFunctionalities().resolve_high_symmetry_points(
-            model_systems=[model_system], logger=logger
+            model_system=model_system, logger=logger
         )
 
         assert high_symmetry_points is not None
@@ -628,7 +640,6 @@ def test_kspace_subsection_normalization_order(
     # Don't pre-set reciprocal_lattice_vectors - let normalization resolve them
     simulation = generate_k_space_simulation(
         system_type='bulk',
-        is_representative=True,
         reciprocal_lattice_vectors=None,  # Will be resolved from ModelSystem
         lattice_vectors=[[5.0, 0.0, 0.0], [0.0, 5.0, 0.0], [0.0, 0.0, 5.0]],
         pbc=[True, True, True],
@@ -640,7 +651,7 @@ def test_kspace_subsection_normalization_order(
     archive.data = simulation
 
     # Normalize ModelSystem first so it's available for KSpace
-    simulation.model_system[0].normalize(archive, logger)
+    simulation.model_system.normalize(archive, logger)
 
     k_space = simulation.model_method[0].numerical_settings[0]
     subsection = subsection_accessor(k_space)
@@ -771,47 +782,68 @@ class TestKMesh:
             assert offset == result_offset
 
     @pytest.mark.parametrize(
-        'system_type, is_representative, grid, reciprocal_lattice_vectors, result_get_k_line_density, result_k_line_density',
+        'system_type, representative_stated, grid, reciprocal_lattice_vectors, result_get_k_line_density, result_k_line_density',
         [
-            # No `grid` and `reciprocal_lattice_vectors`
-            ('bulk', False, None, None, None, None),
-            # No `reciprocal_lattice_vectors`
-            ('bulk', False, [6, 6, 6], None, None, None),
-            # No `grid`
-            ('bulk', False, None, [[1, 0, 0], [0, 1, 0], [0, 0, 1]], None, None),
-            # `is_representative` set to False
-            (
+            pytest.param(
+                'bulk',
+                False,
+                None,
+                None,
+                None,
+                None,
+                id='no_grid_no_reciprocal_lattice_vectors',
+            ),
+            pytest.param(
+                'bulk',
+                False,
+                [6, 6, 6],
+                None,
+                None,
+                None,
+                id='no_reciprocal_lattice_vectors',
+            ),
+            pytest.param(
+                'bulk',
+                False,
+                None,
+                [[1, 0, 0], [0, 1, 0], [0, 0, 1]],
+                None,
+                None,
+                id='no_grid',
+            ),
+            pytest.param(
                 'bulk',
                 False,
                 [6, 6, 6],
                 [[1, 0, 0], [0, 1, 0], [0, 0, 1]],
                 0.954929658,
                 None,
+                id='no_representative_stated',
             ),
-            # `system_type` is not 'bulk'
-            (
+            pytest.param(
                 'atom',
                 True,
                 [6, 6, 6],
                 [[1, 0, 0], [0, 1, 0], [0, 0, 1]],
                 0.954929658,
                 None,
+                id='not_bulk',
             ),
-            # All parameters are set
-            (
+            pytest.param(
                 'bulk',
                 True,
                 [6, 6, 6],
                 [[1, 0, 0], [0, 1, 0], [0, 0, 1]],
                 0.954929658,
                 0.954929658,
+                id='all_set',
             ),
         ],
     )
     def test_resolve_k_line_density(
         self,
         system_type: str | None,
-        is_representative: bool,
+        representative_stated: bool,
         grid: list[int] | None,
         reciprocal_lattice_vectors: list[list[float]] | None,
         result_get_k_line_density: float | None,
@@ -822,14 +854,15 @@ class TestKMesh:
         """
         simulation = generate_k_space_simulation(
             system_type=system_type,
-            is_representative=is_representative,
             reciprocal_lattice_vectors=reciprocal_lattice_vectors,
             grid=grid,
         )
+        if not representative_stated:
+            unset_representative(simulation.model_system)
         k_space = simulation.model_method[0].numerical_settings[0]
         reciprocal_lattice_vectors = k_space.reciprocal_lattice_vectors
         k_mesh = k_space.k_mesh[0]
-        model_systems = simulation.model_system
+        model_system = simulation.model_system
         # Applying method `get_k_line_density`
         get_k_line_density_value = k_mesh.get_k_line_density(
             reciprocal_lattice_vectors=reciprocal_lattice_vectors, logger=logger
@@ -843,7 +876,7 @@ class TestKMesh:
             assert get_k_line_density_value == result_get_k_line_density
         # Applying method `resolve_k_line_density`
         k_line_density = k_mesh.resolve_k_line_density(
-            model_systems=model_systems,
+            model_system=model_system,
             reciprocal_lattice_vectors=reciprocal_lattice_vectors,
             logger=logger,
         )
@@ -912,7 +945,7 @@ class TestKLinePath:
             high_symmetry_path_names=high_symmetry_path_names,
             high_symmetry_path_values=None,
         )
-        model_system = simulation.model_system[0]
+        model_system = simulation.model_system
         model_system.normalize(EntryArchive(), logger)  # normalize to extract symmetry
 
         # `KLinePath` can be understood as a `KMeshBase` section

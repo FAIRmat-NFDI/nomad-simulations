@@ -1,7 +1,7 @@
 import pytest
 
 from nomad_simulations.schema_packages.model_method import ModelMethod
-from nomad_simulations.schema_packages.model_system import ModelSystem
+from nomad_simulations.schema_packages.model_system import Configuration, ModelSystem
 from nomad_simulations.schema_packages.outputs import Outputs
 from nomad_simulations.schema_packages.workflow.single_point import (
     SinglePoint,
@@ -14,7 +14,7 @@ class TestSinglePoint:
     def test_inputs_outputs(self, logger, archive):
         archive.data.outputs = [Outputs()]
         archive.data.model_method = [ModelMethod()]
-        archive.data.model_system = [ModelSystem()]
+        archive.data.model_system = ModelSystem(configurations=[Configuration()])
         workflow = SinglePoint()
         workflow.normalize(archive, logger)
         assert isinstance(workflow.method, SinglePointMethod)
@@ -29,7 +29,7 @@ class TestSinglePoint:
     @pytest.mark.parametrize('n_outputs', [(1), (2)])
     def test_tasks(self, logger, archive, log_output, n_outputs):
         archive.data.outputs = [Outputs() for _ in range(n_outputs)]
-        archive.data.model_system = [ModelSystem()]
+        archive.data.model_system = ModelSystem(configurations=[Configuration()])
         workflow = SinglePoint()
         workflow.normalize(archive, logger)
 

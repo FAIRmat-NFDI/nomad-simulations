@@ -379,13 +379,9 @@ class KSpaceFunctionalities:
         eps: float | None = None,
     ) -> dict | None:
         """
-        Resolves the `high_symmetry_points` from the `ModelSystem`. This method relies on using the `ModelSystem`
-        information in the sub-sections `Symmetry` and `AtomicCell`, and uses SeeKpath (HPKOT recipe) to extract the
-        special (high symmetry) points information.
-
-        Note:
-            This method should be called after `ModelSystem.normalize()` has been executed, as it depends on
-            normalized `symmetry` and `representations` data populated during ModelSystem normalization.
+        Resolves the `high_symmetry_points` from the representative configuration of the `ModelSystem`,
+        using SeeKpath (HPKOT recipe) on the configuration's own cell. The points are expressed in the
+        reciprocal basis of that cell, the same cell `KSpace.reciprocal_lattice_vectors` is derived from.
 
         Args:
             model_system (ModelSystem | None): The `ModelSystem` section.
@@ -399,7 +395,7 @@ class KSpaceFunctionalities:
         """
         if eps is None:
             eps = configuration.symmetry_tolerance
-        # Extracting `bravais_lattice` from `SystemDefinition.representative_symmetry` and the primitive cell from `Configuration.representations`
+        # Extracting `bravais_lattice` from `SystemDefinition.representative_symmetry`
         if model_system is None:
             logger.warning(
                 'Could not find `model_system` to resolve high symmetry points.'
@@ -421,21 +417,9 @@ class KSpaceFunctionalities:
             else None
         )
 
-        prim_index = None
-        for index, atomic_cell in enumerate(representative.representations):
-            if atomic_cell.name == 'primitive':
-                prim_index = index
-                break
-        if prim_index is None:
-            logger.warning(
-                'Could not find primitive representation under `Configuration.representations`.'
-            )
-            return None
         # `(cell, scaled_positions, numbers)` straight from the schema, in the
         # format SeeKpath and spglib consume (no ASE round-trip).
-        structure = representative.to_structure_tuple(
-            representation_index=prim_index, logger=logger
-        )
+        structure = representative.to_structure_tuple(logger=logger)
         if structure is None:
             logger.warning(
                 'Could not build the structure tuple for SeeKpath from the `Configuration`.'

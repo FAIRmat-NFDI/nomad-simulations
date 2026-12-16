@@ -2,8 +2,9 @@ import numpy as np
 import pytest
 
 from nomad_simulations.schema_packages.model_system import (
-    AlternativeRepresentation,
+    Configuration,
     ModelSystem,
+    SystemDefinition,
 )
 from nomad_simulations.schema_packages.outputs import Outputs
 from nomad_simulations.schema_packages.properties.energies import TotalEnergy
@@ -156,16 +157,17 @@ class TestEquationOfState:
         archive.data.outputs = [
             Outputs(total_energies=[TotalEnergy(value=e)]) for e in energies
         ]
-        archive.data.model_system = [
-            ModelSystem(
-                representations=[
-                    AlternativeRepresentation(
-                        lattice_vectors=(np.eye(3) * v ** (1 / 3.0)) if v else v
-                    )
-                ]
-            )
-            for v in volumes
-        ]
+        definition = SystemDefinition()
+        archive.data.model_system = ModelSystem(
+            system_definitions=[definition],
+            configurations=[
+                Configuration(
+                    system_definition=definition,
+                    lattice_vectors=(np.eye(3) * v ** (1 / 3.0)) if v else v,
+                )
+                for v in volumes
+            ],
+        )
         workflow = EquationOfState()
         workflow.normalize(archive, logger)
         errors = [entry['event'] for entry in log_output.entries]

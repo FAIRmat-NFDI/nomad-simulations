@@ -2,7 +2,6 @@
 
 ## Pages in This Section
 
-- [Representation Architecture](representation.md)
 - [Electronic States](electronic_states.md)
 
 ## Schema Navigation References
@@ -26,7 +25,7 @@ Simulation
     │     particle_states[], sub_systems[], periodic_boundary_conditions,
     │     representative_configuration ──► Configuration
     ├── configurations[]: Configuration
-    │     positions, velocities, step, lattice_vectors, representations[],
+    │     positions, velocities, step, lattice_vectors, local_symmetry,
     │     system_definition ──► SystemDefinition
     └── representative_configuration ──► Configuration
 ```
@@ -53,17 +52,7 @@ The periodic boundary conditions belong to the system definition and apply to ev
 
 ## Configurations
 
-A configuration stores the Cartesian `positions` and, where available, the `velocities` and the source `step`, together with its cell: `lattice_vectors`, the derived extents (`volume`, `area`, `length`) and `fractional_coordinates`. All geometric data is expressed in an implicit Cartesian coordinate system (x, y, z); the frame itself is not stored. Symmetry reported by the simulation code is kept in `parsed_symmetry`. See [Representation Architecture](representation.md) for the coordinate conventions.
-
-### Alternative Representations
-
-The `representations` subsection of a configuration stores `AlternativeRepresentation` instances, which give other cells of the same structure:
-
-```python
---8<-- "snippets/explanation/model_system/model_system/block_02.py"
-```
-
-Common use cases are primitive cells with minimal volume, conventional cells following crystallographic standards, and supercells. For bulk systems, normalization adds the primitive and conventional cells to the representative configuration.
+A configuration stores the Cartesian `positions` and, where available, the `velocities` and the source `step`, together with its cell: `lattice_vectors`, the derived extents (`volume`, `area`, `length`) and `fractional_coordinates`. All geometric data is expressed in an implicit Cartesian coordinate system (x, y, z); the frame itself is not stored. Symmetry reported by the simulation code is kept in `parsed_symmetry`.
 
 ## Symmetry Information
 
@@ -177,7 +166,7 @@ atomic identities.
 Normalization enriches the sections with derived information, in the order of the NOMAD traversal, which normalizes children before their parents:
 
 1. `SystemDefinition.normalize()` validates the subsystem indices and creates the chemical formulas of each root definition with atomic particle states.
-2. `ModelSystem.normalize()` checks every configuration against its system definition (number of positions against number of particles, lattice vectors against periodic boundary conditions) and warns about mismatches. For each root definition with atomic particle states and a representative configuration, it then determines `type` and `dimensionality`, and for bulk systems the `representative_symmetry` together with the primitive and conventional cells and the local symmetry of the representative configuration. A representative configuration outside the `ModelSystem` is skipped with a warning.
+2. `ModelSystem.normalize()` checks every configuration against its system definition (number of positions against number of particles, lattice vectors against periodic boundary conditions) and warns about mismatches. For each root definition with atomic particle states and a representative configuration, it then determines `type` and `dimensionality`, and for bulk systems the `representative_symmetry` and the local symmetry of the representative configuration. A representative configuration outside the `ModelSystem` is skipped with a warning.
 3. `Simulation.normalize()` sets `branch_depth` and `composition_formula` along the subsystem trees.
 
 These results depend on the data and links already present in the archive. Normalization does not change any link.
@@ -190,12 +179,6 @@ See [Normalization](../../schema_development/normalize.md) for more details on t
 
 ```python
 --8<-- "snippets/explanation/model_system/model_system/block_05.py"
-```
-
-### Working with Alternative Representations
-
-```python
---8<-- "snippets/explanation/model_system/model_system/block_06.py"
 ```
 
 ### Heterostructure with Sub-systems
@@ -223,7 +206,6 @@ See [Normalization](../../schema_development/normalize.md) for more details on t
 
 ## Related Pages
 
-- [Representation Architecture](representation.md): Detailed documentation of the geometric representation design
 - [Electronic States](electronic_states.md): How to describe electronic configurations of atoms
 - [Normalization](../../schema_development/normalize.md): Overview of the normalization system
 - [General Schema Overview](../overview.md): Introduction to the NOMAD simulations schema package

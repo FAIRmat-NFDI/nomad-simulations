@@ -22,9 +22,6 @@ from docs.snippets.model_method.bs_dft_example import build_bs_dft_example
 from docs.snippets.model_method.model_method_overview_example import (
     build_model_method_overview_example,
 )
-from docs.snippets.model_system.alternative_representation_pattern import (
-    alternative_representation_example,
-)
 from docs.snippets.model_system.minimal_parser_pattern import (
     minimal_model_system_example,
 )
@@ -47,7 +44,6 @@ EXECUTED_SNIPPETS = {
     'snippets/data_types/schema_context_roundtrip.py',
     'snippets/data_types/standalone_type_roundtrip.py',
     'snippets/data_types/validation_behavior.py',
-    'snippets/model_system/alternative_representation_pattern.py',
     'snippets/model_method/model_method_overview_example.py',
     'snippets/model_method/bs_dft_example.py',
     'snippets/model_system/minimal_parser_pattern.py',
@@ -109,20 +105,15 @@ def _coverage_skipped_snippets() -> set[str]:
 
 def test_minimal_model_system_example():
     model_system = minimal_model_system_example()
-    assert model_system.is_representative is True
-    assert len(model_system.particle_states) == 2
-    assert model_system.periodic_boundary_conditions == [True, True, True]
-    assert np.asarray(model_system.lattice_vectors.magnitude).shape == (3, 3)
-    assert np.asarray(model_system.positions.magnitude).shape == (2, 3)
-
-
-def test_alternative_representation_example():
-    model_system = alternative_representation_example()
-    assert len(model_system.representations) == 1
-    rep = model_system.representations[0]
-    assert rep.name == 'primitive'
-    assert rep.crystal_cell_type == 'primitive'
-    assert np.asarray(rep.lattice_vectors.magnitude).shape == (3, 3)
+    definition = model_system.system_definitions[0]
+    configuration = model_system.configurations[0]
+    assert configuration.system_definition is definition
+    assert definition.representative_configuration is configuration
+    assert model_system.representative_configuration is configuration
+    assert len(definition.particle_states) == 2
+    assert definition.periodic_boundary_conditions == [True, True, True]
+    assert np.asarray(configuration.lattice_vectors.magnitude).shape == (3, 3)
+    assert np.asarray(configuration.positions.magnitude).shape == (2, 3)
 
 
 def test_data_types_basic_usage():
