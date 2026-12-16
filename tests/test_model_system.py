@@ -163,6 +163,10 @@ def _unset_container_representative(sections: dict) -> dict:
     return sections
 
 
+def _unset_c2_definition_and_d1_representative(sections: dict) -> dict:
+    return _unset_d1_representative(_unset_c2_definition(sections))
+
+
 def _represent_d0_by_c3(sections: dict) -> dict:
     sections['d0'].representative_configuration = sections['c3']  # c3 belongs to d1
     return sections
@@ -919,10 +923,18 @@ class TestModelSystem:
         assert warned is should_warn, f'Unexpected warning state for {description}'
 
     @pytest.mark.parametrize(
-        'damage_links, expected_logs, expected_types',
+        'damage_links, expected_logs, expected_types, expected_symmetries',
         [
-            pytest.param(_damage_nothing, [], ('bulk', 'bulk'), id='intact'),
-            pytest.param(_read_back, [], ('bulk', 'bulk'), id='intact-read-back'),
+            pytest.param(
+                _damage_nothing, [], ('bulk', 'bulk'), ('Fd-3m', 'Fm-3m'), id='intact'
+            ),
+            pytest.param(
+                _read_back,
+                [],
+                ('bulk', 'bulk'),
+                ('Fd-3m', 'Fm-3m'),
+                id='intact-read-back',
+            ),
             pytest.param(
                 _represent_d0_by_c3_read_back,
                 [
@@ -933,6 +945,7 @@ class TestModelSystem:
                     )
                 ],
                 (None, 'bulk'),
+                (None, 'Fm-3m'),
                 id='representative-of-another-definition-read-back',
             ),
             pytest.param(
@@ -945,6 +958,7 @@ class TestModelSystem:
                     )
                 ],
                 ('bulk', 'bulk'),
+                ('Fd-3m', 'Fm-3m'),
                 id='configuration-without-definition',
             ),
             pytest.param(
@@ -957,6 +971,7 @@ class TestModelSystem:
                     )
                 ],
                 ('bulk', None),
+                ('Fd-3m', None),
                 id='definition-without-representative',
             ),
             pytest.param(
@@ -969,6 +984,7 @@ class TestModelSystem:
                     )
                 ],
                 ('bulk', 'bulk'),
+                ('Fd-3m', 'Fm-3m'),
                 id='container-without-representative',
             ),
             pytest.param(
@@ -981,6 +997,7 @@ class TestModelSystem:
                     )
                 ],
                 (None, 'bulk'),
+                (None, 'Fm-3m'),
                 id='representative-of-another-definition',
             ),
             pytest.param(
@@ -997,6 +1014,7 @@ class TestModelSystem:
                     )
                 ],
                 (None, 'bulk'),
+                (None, 'Fm-3m'),
                 id='definition-representative-outside',
             ),
             pytest.param(
@@ -1009,6 +1027,7 @@ class TestModelSystem:
                     )
                 ],
                 ('bulk', 'bulk'),
+                ('Fd-3m', 'Fm-3m'),
                 id='configuration-definition-outside',
             ),
             pytest.param(
@@ -1021,6 +1040,7 @@ class TestModelSystem:
                     )
                 ],
                 ('bulk', 'bulk'),
+                ('Fd-3m', 'Fm-3m'),
                 id='container-representative-outside',
             ),
             pytest.param(
@@ -1033,6 +1053,7 @@ class TestModelSystem:
                     )
                 ],
                 ('bulk', 'bulk'),
+                ('Fd-3m', 'Fm-3m'),
                 id='count-mismatch-not-representative',
             ),
             pytest.param(
@@ -1045,6 +1066,7 @@ class TestModelSystem:
                     )
                 ],
                 ('bulk', None),
+                ('Fd-3m', None),
                 id='count-mismatch-representative',
             ),
             pytest.param(
@@ -1057,6 +1079,7 @@ class TestModelSystem:
                     )
                 ],
                 ('bulk', 'bulk'),
+                ('Fd-3m', 'Fm-3m'),
                 id='leftover-index',
             ),
             pytest.param(
@@ -1069,19 +1092,39 @@ class TestModelSystem:
                     )
                 ],
                 ('bulk', None),
+                ('Fd-3m', None),
                 id='periodic-without-cell',
             ),
-            pytest.param(_empty_container, [], None, id='empty-container'),
+            pytest.param(_empty_container, [], None, None, id='empty-container'),
+            pytest.param(
+                _unset_c2_definition_and_d1_representative,
+                [
+                    (
+                        'ERROR',
+                        'Configurations without a system_definition.',
+                        {'configurations': [2]},
+                    ),
+                    (
+                        'ERROR',
+                        'System definitions with configurations but no representative_configuration.',
+                        {'system_definitions': [1]},
+                    ),
+                ],
+                ('bulk', None),
+                ('Fd-3m', None),
+                id='two-damages',
+            ),
             pytest.param(
                 _add_definition_without_configurations,
                 [],
                 ('bulk', 'bulk'),
+                ('Fd-3m', 'Fm-3m'),
                 id='definition-without-configurations',
             ),
         ],
     )
     def test_normalize_checks_link_integrity(
-        self, caplog, damage_links, expected_logs, expected_types
+        self, caplog, damage_links, expected_logs, expected_types, expected_symmetries
     ):
         """
         Test that `ModelSystem.normalize` reports each kind of damaged link once, at
@@ -1107,6 +1150,14 @@ class TestModelSystem:
         assert logs == expected_logs
         if expected_types is not None:
             assert (sections['d0'].type, sections['d1'].type) == expected_types
+            assert (
+                getattr(
+                    sections['d0'].representative_symmetry, 'space_group_symbol', None
+                ),
+                getattr(
+                    sections['d1'].representative_symmetry, 'space_group_symbol', None
+                ),
+            ) == expected_symmetries
 
     def test_normalize_keeps_links(self):
         """
