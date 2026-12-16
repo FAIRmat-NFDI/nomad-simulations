@@ -70,34 +70,6 @@ class TestChemicalFormula:
             assert chem.descriptive == 'H2O'
 
 
-def _keep_links(model_system: ModelSystem) -> None:
-    """Leave the links as `ModelSystem.from_ase_atoms` states them."""
-
-
-def _unset_system_definition(model_system: ModelSystem) -> None:
-    """Unset the link from the configuration to its system definition."""
-    model_system.configurations[0].system_definition = None
-
-
-def _point_to_other_container(model_system: ModelSystem) -> None:
-    """Point the representative configuration of the definition to another container."""
-    other = ModelSystem.from_ase_atoms(ase.build.bulk('Si'), logger=logger)
-    definition = model_system.system_definitions[0]
-    definition.representative_configuration = other.configurations[0]
-
-
-def _add_third_position(model_system: ModelSystem) -> None:
-    """Give the configuration 3 positions for its 2-particle system definition."""
-    configuration = model_system.configurations[0]
-    positions = configuration.positions.to('angstrom').magnitude
-    configuration.positions = np.vstack([positions, [[1.0, 1.0, 1.0]]]) * ureg.angstrom
-
-
-def _unset_representative(model_system: ModelSystem) -> None:
-    """Unset the representative configuration of the system definition."""
-    model_system.system_definitions[0].representative_configuration = None
-
-
 def _two_definitions_five_configurations() -> dict:
     """
     Si (`d0`, with one subsystem `d0s`) for `c0`-`c2` and NaCl (`d1`) for `c3`-`c4`,
@@ -170,6 +142,123 @@ def _leave_negative_index(sections: dict) -> None:
 
 def _leave_index_on_subsystem(sections: dict) -> None:
     sections['d0s'].representative_configuration_index = 0
+
+
+def _damage_nothing(sections: dict) -> dict:
+    return sections
+
+
+def _unset_c2_definition(sections: dict) -> dict:
+    sections['c2'].system_definition = None
+    return sections
+
+
+def _unset_d1_representative(sections: dict) -> dict:
+    sections['d1'].representative_configuration = None
+    return sections
+
+
+def _unset_container_representative(sections: dict) -> dict:
+    sections['ms'].representative_configuration = None
+    return sections
+
+
+def _unset_c2_definition_and_d1_representative(sections: dict) -> dict:
+    return _unset_d1_representative(_unset_c2_definition(sections))
+
+
+def _represent_d0_by_c3(sections: dict) -> dict:
+    sections['d0'].representative_configuration = sections['c3']  # c3 belongs to d1
+    return sections
+
+
+def _represent_d0_outside(sections: dict) -> dict:
+    other = _two_definitions_five_configurations()
+    sections['d0'].representative_configuration = other['c0']
+    return sections
+
+
+def _define_c1_outside(sections: dict) -> dict:
+    other = _two_definitions_five_configurations()
+    sections['c1'].system_definition = other['d0']
+    return sections
+
+
+def _define_c1_by_subsystem(sections: dict) -> dict:
+    sections['c1'].system_definition = sections['d0s']
+    return sections
+
+
+def _represent_container_outside(sections: dict) -> dict:
+    other = _two_definitions_five_configurations()
+    sections['ms'].representative_configuration = other['c0']
+    return sections
+
+
+def _add_position(configuration: Configuration) -> None:
+    positions = configuration.positions.to('angstrom').magnitude
+    configuration.positions = np.vstack([positions, [[1.0, 1.0, 1.0]]]) * ureg.angstrom
+
+
+def _add_position_to_c4(sections: dict) -> dict:
+    _add_position(sections['c4'])
+    return sections
+
+
+def _add_position_to_c3(sections: dict) -> dict:
+    _add_position(sections['c3'])  # the representative of d1
+    return sections
+
+
+def _leave_index_on_c4(sections: dict) -> dict:
+    sections['c4'].system_definition_index = 1
+    return sections
+
+
+def _remove_d1_cells(sections: dict) -> dict:
+    sections['c3'].lattice_vectors = None
+    sections['c4'].lattice_vectors = None
+    return sections
+
+
+def _read_back(sections: dict) -> dict:
+    """Serialize and read back the archive: every reference becomes a proxy."""
+    archive = EntryArchive(data=Simulation(model_system=sections['ms']))
+    model_system = EntryArchive.m_from_dict(archive.m_to_dict()).data.model_system
+    return {
+        'ms': model_system,
+        'd0': model_system.system_definitions[0],
+        'd1': model_system.system_definitions[1],
+    }
+
+
+def _represent_d0_by_c3_read_back(sections: dict) -> dict:
+    return _read_back(_represent_d0_by_c3(sections))
+
+
+def _define_c4_by_missing_definition_read_back(sections: dict) -> dict:
+    """Read back an archive whose `c4` points to a system definition that does not exist."""
+    archive = EntryArchive(data=Simulation(model_system=sections['ms'])).m_to_dict()
+    archive['data']['model_system']['configurations'][4]['system_definition'] = (
+        '#/data/model_system/system_definitions/7'
+    )
+    model_system = EntryArchive.m_from_dict(archive).data.model_system
+    return {
+        'ms': model_system,
+        'd0': model_system.system_definitions[0],
+        'd1': model_system.system_definitions[1],
+    }
+
+
+def _empty_container(sections: dict) -> dict:
+    return {'ms': ModelSystem()}
+
+
+def _add_definition_without_configurations(sections: dict) -> dict:
+    sections['ms'].system_definitions.append(
+        SystemDefinition(particle_states=[AtomState(chemical_symbol='Cu')])
+    )
+    return sections
 
 
 class TestModelSystem:
@@ -853,82 +942,267 @@ class TestModelSystem:
         assert warned is should_warn, f'Unexpected warning state for {description}'
 
     @pytest.mark.parametrize(
-        'modify_links, expected_type, expected_space_group_symbol, expected_warnings',
+        'damage_links, expected_logs, expected_types, expected_symmetries',
         [
             pytest.param(
-                _keep_links,
-                'bulk',
-                'Fd-3m',
+                _damage_nothing, [], ('bulk', 'bulk'), ('Fd-3m', 'Fm-3m'), id='intact'
+            ),
+            pytest.param(
+                _read_back,
                 [],
-                id='all-links-stated',
+                ('bulk', 'bulk'),
+                ('Fd-3m', 'Fm-3m'),
+                id='intact-read-back',
             ),
             pytest.param(
-                _unset_system_definition,
-                None,
-                None,
-                [],
-                id='representative-without-system-definition',
-            ),
-            pytest.param(
-                _point_to_other_container,
-                None,
-                None,
-                ['outside its ModelSystem'],
-                id='representative-in-other-container',
-            ),
-            pytest.param(
-                _add_third_position,
-                None,
-                None,
+                _represent_d0_by_c3_read_back,
                 [
-                    'Configurations whose number of positions differs from the '
-                    'particle count of their system definition.',
+                    (
+                        'ERROR',
+                        'System definitions whose representative_configuration belongs to another system definition.',
+                        {'system_definitions': [0]},
+                    )
                 ],
-                id='count-mismatch',
+                (None, 'bulk'),
+                (None, 'Fm-3m'),
+                id='representative-of-another-definition-read-back',
             ),
             pytest.param(
-                _unset_representative,
-                None,
-                None,
+                _define_c4_by_missing_definition_read_back,
+                [
+                    (
+                        'ERROR',
+                        'Links that cannot be resolved.',
+                        {'links': ['configurations[4].system_definition']},
+                    )
+                ],
+                ('bulk', 'bulk'),
+                ('Fd-3m', 'Fm-3m'),
+                id='dangling-read-back',
+            ),
+            pytest.param(
+                _unset_c2_definition,
+                [
+                    (
+                        'ERROR',
+                        'Configurations without a system_definition.',
+                        {'configurations': [2]},
+                    )
+                ],
+                ('bulk', 'bulk'),
+                ('Fd-3m', 'Fm-3m'),
+                id='configuration-without-definition',
+            ),
+            pytest.param(
+                _unset_d1_representative,
+                [
+                    (
+                        'ERROR',
+                        'System definitions with configurations but no representative_configuration.',
+                        {'system_definitions': [1]},
+                    )
+                ],
+                ('bulk', None),
+                ('Fd-3m', None),
+                id='definition-without-representative',
+            ),
+            pytest.param(
+                _unset_container_representative,
+                [
+                    (
+                        'ERROR',
+                        'ModelSystem with configurations but no representative_configuration.',
+                        {},
+                    )
+                ],
+                ('bulk', 'bulk'),
+                ('Fd-3m', 'Fm-3m'),
+                id='container-without-representative',
+            ),
+            pytest.param(
+                _represent_d0_by_c3,
+                [
+                    (
+                        'ERROR',
+                        'System definitions whose representative_configuration belongs to another system definition.',
+                        {'system_definitions': [0]},
+                    )
+                ],
+                (None, 'bulk'),
+                (None, 'Fm-3m'),
+                id='representative-of-another-definition',
+            ),
+            pytest.param(
+                _represent_d0_outside,
+                [
+                    (
+                        'ERROR',
+                        'Links pointing outside the configurations and root system definitions of this ModelSystem.',
+                        {
+                            'links': [
+                                'system_definitions[0].representative_configuration'
+                            ]
+                        },
+                    )
+                ],
+                (None, 'bulk'),
+                (None, 'Fm-3m'),
+                id='definition-representative-outside',
+            ),
+            pytest.param(
+                _define_c1_outside,
+                [
+                    (
+                        'ERROR',
+                        'Links pointing outside the configurations and root system definitions of this ModelSystem.',
+                        {'links': ['configurations[1].system_definition']},
+                    )
+                ],
+                ('bulk', 'bulk'),
+                ('Fd-3m', 'Fm-3m'),
+                id='configuration-definition-outside',
+            ),
+            pytest.param(
+                _define_c1_by_subsystem,
+                [
+                    (
+                        'ERROR',
+                        'Links pointing outside the configurations and root system definitions of this ModelSystem.',
+                        {'links': ['configurations[1].system_definition']},
+                    )
+                ],
+                ('bulk', 'bulk'),
+                ('Fd-3m', 'Fm-3m'),
+                id='configuration-definition-subsystem',
+            ),
+            pytest.param(
+                _represent_container_outside,
+                [
+                    (
+                        'ERROR',
+                        'Links pointing outside the configurations and root system definitions of this ModelSystem.',
+                        {'links': ['representative_configuration']},
+                    )
+                ],
+                ('bulk', 'bulk'),
+                ('Fd-3m', 'Fm-3m'),
+                id='container-representative-outside',
+            ),
+            pytest.param(
+                _add_position_to_c4,
+                [
+                    (
+                        'ERROR',
+                        'Configurations whose number of positions differs from the particle count of their system definition.',
+                        {'configurations': [4]},
+                    )
+                ],
+                ('bulk', 'bulk'),
+                ('Fd-3m', 'Fm-3m'),
+                id='count-mismatch-not-representative',
+            ),
+            pytest.param(
+                _add_position_to_c3,
+                [
+                    (
+                        'ERROR',
+                        'Configurations whose number of positions differs from the particle count of their system definition.',
+                        {'configurations': [3]},
+                    )
+                ],
+                ('bulk', None),
+                ('Fd-3m', None),
+                id='count-mismatch-representative',
+            ),
+            pytest.param(
+                _leave_index_on_c4,
+                [
+                    (
+                        'ERROR',
+                        'Link indices still set at normalization were unset; their references are left as stated.',
+                        {'indices': ['Configuration.system_definition_index']},
+                    )
+                ],
+                ('bulk', 'bulk'),
+                ('Fd-3m', 'Fm-3m'),
+                id='leftover-index',
+            ),
+            pytest.param(
+                _remove_d1_cells,
+                [
+                    (
+                        'WARNING',
+                        'Configurations without lattice_vectors whose system definition sets periodic boundary conditions.',
+                        {'configurations': [3, 4]},
+                    )
+                ],
+                ('bulk', None),
+                ('Fd-3m', None),
+                id='periodic-without-cell',
+            ),
+            pytest.param(_empty_container, [], None, None, id='empty-container'),
+            pytest.param(
+                _unset_c2_definition_and_d1_representative,
+                [
+                    (
+                        'ERROR',
+                        'Configurations without a system_definition.',
+                        {'configurations': [2]},
+                    ),
+                    (
+                        'ERROR',
+                        'System definitions with configurations but no representative_configuration.',
+                        {'system_definitions': [1]},
+                    ),
+                ],
+                ('bulk', None),
+                ('Fd-3m', None),
+                id='two-damages',
+            ),
+            pytest.param(
+                _add_definition_without_configurations,
                 [],
-                id='no-representative',
+                ('bulk', 'bulk'),
+                ('Fd-3m', 'Fm-3m'),
+                id='definition-without-configurations',
             ),
         ],
     )
-    def test_normalize_links(
-        self,
-        caplog,
-        modify_links,
-        expected_type,
-        expected_space_group_symbol,
-        expected_warnings,
+    def test_normalize_checks_link_integrity(
+        self, caplog, damage_links, expected_logs, expected_types, expected_symmetries
     ):
         """
-        Test that ModelSystem.normalize() derives the type and symmetry of a system
-        definition only from a representative configuration that is linked to it and
-        lies within the same container, and warns about inconsistent links.
+        Test that `ModelSystem.normalize` reports each kind of damaged link once, at
+        error level with the affected positions, and derives the structure only from
+        intact representative configurations.
         """
-        model_system = ModelSystem.from_ase_atoms(ase.build.bulk('Si'), logger=logger)
-        simulation = Simulation(model_system=model_system)
-        archive = EntryArchive(data=simulation)
-        definition = model_system.system_definitions[0]
-        modify_links(model_system)
+        sections = damage_links(_two_definitions_five_configurations())
+        model_system = sections['ms']
+        archive = EntryArchive(data=Simulation(model_system=model_system))
 
         with caplog.at_level(logging.WARNING):
             model_system.normalize(archive, logger)
 
-        assert definition.type == expected_type
-        assert (
-            getattr(definition.representative_symmetry, 'space_group_symbol', None)
-            == expected_space_group_symbol
-        )
-        warnings = [
-            rec.message for rec in caplog.records if rec.levelno == logging.WARNING
-        ]
-        if not expected_warnings:
-            assert warnings == []
-        for expected in expected_warnings:
-            assert any(expected in message for message in warnings), warnings
+        logs = []
+        for rec in caplog.records:
+            message = json.loads(rec.message)
+            payload = {
+                key: value
+                for key, value in message.items()
+                if key not in ('event', 'timestamp')
+            }
+            logs.append((rec.levelname, message['event'], payload))
+        assert logs == expected_logs
+        if expected_types is not None:
+            assert (sections['d0'].type, sections['d1'].type) == expected_types
+            assert (
+                getattr(
+                    sections['d0'].representative_symmetry, 'space_group_symbol', None
+                ),
+                getattr(
+                    sections['d1'].representative_symmetry, 'space_group_symbol', None
+                ),
+            ) == expected_symmetries
 
     def test_normalize_keeps_links(self):
         """
