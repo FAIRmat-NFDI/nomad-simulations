@@ -108,10 +108,13 @@ def _system_definition_layout() -> SiblingLayout:
         section=section,
         sibling_name='particle_states',
         siblings=siblings,
-        cache_keys=['_sibling_particle_states_0', '_sibling_particle_states_1'],
-        out_of_range_key='_sibling_particle_states_5',
+        cache_keys=[
+            '_related_m_parent.particle_states_0',
+            '_related_m_parent.particle_states_1',
+        ],
+        out_of_range_key='_related_m_parent.particle_states_5',
         missing_name='cell',
-        missing_key='_sibling_cell_0',
+        missing_key='_related_m_parent.cell_0',
     )
 
 
@@ -128,12 +131,12 @@ def _outputs_layout() -> SiblingLayout:
         sibling_name='electronic_eigenvalues',
         siblings=siblings,
         cache_keys=[
-            '_sibling_electronic_eigenvalues_0',
-            '_sibling_electronic_eigenvalues_1',
+            '_related_m_parent.electronic_eigenvalues_0',
+            '_related_m_parent.electronic_eigenvalues_1',
         ],
-        out_of_range_key='_sibling_electronic_eigenvalues_5',
+        out_of_range_key='_related_m_parent.electronic_eigenvalues_5',
         missing_name='cell',
-        missing_key='_sibling_cell_0',
+        missing_key='_related_m_parent.cell_0',
     )
 
 

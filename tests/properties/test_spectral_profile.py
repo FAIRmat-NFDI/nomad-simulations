@@ -157,7 +157,7 @@ class TestElectronicDensityOfStates:
 
         Note: This test uses the fixture directly to preserve the metainfo parent relationships
         established during outputs.normalize(). The resolve_normalization_factor() method relies
-        on get_sibling_section() which uses XPath traversal (m_parent.model_system_ref), so
+        on get_related_section() which uses XPath traversal (m_parent.model_system_ref), so
         proper parent linkages are essential for the test to work correctly.
         """
         # Use the fixture which has properly normalized structure with model_system_ref set
