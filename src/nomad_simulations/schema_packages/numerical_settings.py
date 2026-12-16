@@ -5,8 +5,6 @@ import numpy as np
 import pint
 import seekpath
 import spglib
-from ase.dft.kpoints import get_monkhorst_pack_size_and_offset, monkhorst_pack
-from nomad.config import config
 from nomad.datamodel.data import ArchiveSection
 from nomad.metainfo import JSON, MEnum, Quantity, Section, SectionProxy, SubSection
 from nomad.units import ureg
