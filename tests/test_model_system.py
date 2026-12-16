@@ -184,6 +184,11 @@ def _define_c1_outside(sections: dict) -> dict:
     return sections
 
 
+def _define_c1_by_subsystem(sections: dict) -> dict:
+    sections['c1'].system_definition = sections['d0s']
+    return sections
+
+
 def _represent_container_outside(sections: dict) -> dict:
     other = _two_definitions_five_configurations()
     sections['ms'].representative_configuration = other['c0']
@@ -1005,7 +1010,7 @@ class TestModelSystem:
                 [
                     (
                         'ERROR',
-                        'Links pointing outside this ModelSystem.',
+                        'Links pointing outside the configurations and root system definitions of this ModelSystem.',
                         {
                             'links': [
                                 'system_definitions[0].representative_configuration'
@@ -1022,7 +1027,7 @@ class TestModelSystem:
                 [
                     (
                         'ERROR',
-                        'Links pointing outside this ModelSystem.',
+                        'Links pointing outside the configurations and root system definitions of this ModelSystem.',
                         {'links': ['configurations[1].system_definition']},
                     )
                 ],
@@ -1031,11 +1036,24 @@ class TestModelSystem:
                 id='configuration-definition-outside',
             ),
             pytest.param(
+                _define_c1_by_subsystem,
+                [
+                    (
+                        'ERROR',
+                        'Links pointing outside the configurations and root system definitions of this ModelSystem.',
+                        {'links': ['configurations[1].system_definition']},
+                    )
+                ],
+                ('bulk', 'bulk'),
+                ('Fd-3m', 'Fm-3m'),
+                id='configuration-definition-subsystem',
+            ),
+            pytest.param(
                 _represent_container_outside,
                 [
                     (
                         'ERROR',
-                        'Links pointing outside this ModelSystem.',
+                        'Links pointing outside the configurations and root system definitions of this ModelSystem.',
                         {'links': ['representative_configuration']},
                     )
                 ],

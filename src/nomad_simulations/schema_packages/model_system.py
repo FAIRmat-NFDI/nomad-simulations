@@ -1831,8 +1831,9 @@ class Configuration(ArchiveSection):  # FastVaryingModel
         description="""
         System definition holding the identity of the particles of this configuration.
         The particle order of `positions`, `velocities` and `fractional_coordinates` is
-        the order of `particle_states` in the referenced system definition.
-        Stated by the parser; unset means unknown.
+        the order of `particle_states` in the referenced system definition, which is a
+        root system definition of the same `ModelSystem`; subsystems select their
+        particles through `particle_indices`. Stated by the parser; unset means unknown.
         """,
     )
 
@@ -2230,7 +2231,8 @@ class ModelSystem(ArchiveSection):
         - Check the integrity of the links the parser states: every configuration has a
           system definition, every root system definition with configurations and the
           container have a representative configuration, a definition's representative
-          is one of its own configurations, and no link points outside this container.
+          is one of its own configurations, a configuration's system definition is a root
+          definition, and no link points outside this container.
           Each kind of damage is logged once as an error, and a damaged link is not used.
         - Check the consistency of each configuration with its system definition:
           the number of positions against the number of particles (an error), and
@@ -2362,7 +2364,10 @@ class ModelSystem(ArchiveSection):
                 system_definitions=foreign_representative,
             )
         if outside:
-            logger.error('Links pointing outside this ModelSystem.', links=outside)
+            logger.error(
+                'Links pointing outside the configurations and root system definitions of this ModelSystem.',
+                links=outside,
+            )
         if count_mismatch:
             logger.error(
                 'Configurations whose number of positions differs from the particle count of their system definition.',
