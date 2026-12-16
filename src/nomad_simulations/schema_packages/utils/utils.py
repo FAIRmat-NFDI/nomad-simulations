@@ -4,7 +4,7 @@ import functools
 import inspect
 from collections import Counter
 from math import factorial
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, TypeVar
 
 from nomad.datamodel.data import ArchiveSection
 from nomad.utils import get_logger
@@ -220,6 +220,54 @@ def get_composition(children_names: list[str]) -> str | None:
         for name in sorted(counts, key=lambda s: (s.casefold(), s))
     ]
     return ''.join(parts) if parts else None
+
+
+FoldResult = TypeVar('FoldResult')
+
+
+def fold_tree(
+    combine: Callable[[Any, list[FoldResult]], FoldResult], node: Any
+) -> FoldResult:
+    """
+    Fold a tree of sections bottom-up along `sub_systems`.
+
+    The children are folded first; `combine` then receives the node and the list of
+    their results, in the order of `sub_systems`, and returns the result for the node.
+    A rule that needs a value from the parent (e.g., the depth) returns a function
+    that takes that value; the caller applies the root's function.
+
+    Args:
+        combine (Callable): The rule for one node, given the node and its children's results.
+        node (Any): The root of the tree. Cycles are not detected here.
+
+    Returns:
+        FoldResult: The result of `combine` for the root.
+    """
+    return combine(node, [fold_tree(combine, child) for child in node.sub_systems])
+
+
+def run_together(*rules: Callable[[Any, list], Any]) -> Callable[[Any, list], tuple]:
+    """
+    Combine several `fold_tree` rules into one, so that a single traversal runs all of
+    them.
+
+    Each rule keeps its own result: for every node, rule `i` receives only the `i`-th
+    entry of each child's result tuple.
+
+    Args:
+        *rules (Callable): The rules to run, each with the signature `combine` has in
+            `fold_tree`.
+
+    Returns:
+        Callable: A rule whose result is the tuple of the results of `rules`.
+    """
+
+    def combined(node: Any, children: list[tuple]) -> tuple:
+        return tuple(
+            rule(node, [child[i] for child in children]) for i, rule in enumerate(rules)
+        )
+
+    return combined
 
 
 def catch_not_implemented(func: Callable) -> Callable:

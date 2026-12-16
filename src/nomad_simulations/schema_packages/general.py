@@ -17,7 +17,11 @@ from nomad_simulations.schema_packages.model_system import (
     SystemDefinition,
 )
 from nomad_simulations.schema_packages.outputs import Outputs
-from nomad_simulations.schema_packages.utils import get_composition
+from nomad_simulations.schema_packages.utils import (
+    fold_tree,
+    get_composition,
+    run_together,
+)
 
 from .common import SimulationTime
 
@@ -182,14 +186,36 @@ class Simulation(BaseSimulation, Schema):
 
     outputs = SubSection(sub_section=Outputs.m_def, repeats=True)
 
+    @staticmethod
+    def _branch_depth_rule(
+        system: SystemDefinition, set_children_depths: list['Callable[[int], None]']
+    ) -> 'Callable[[int], None]':
+        """
+        `fold_tree` rule for `branch_depth`. The depth comes from the parent, so the
+        rule returns a function that sets the depth of `system` and passes it on to the
+        children, increased by one.
+        """
+
+        def set_depth(depth: int) -> None:
+            system.branch_depth = depth
+            for set_child_depth in set_children_depths:
+                set_child_depth(depth + 1)
+
+        return set_depth
+
+    @staticmethod
+    def _composition_formula_rule(system: SystemDefinition, _children: list) -> None:
+        """
+        `fold_tree` rule for `composition_formula`. The formula of a node reads only the
+        node and the names of its children, not the children's results.
+        """
+        system.composition_formula = Simulation.get_composition_formula(system)
+
     def _set_system_branch_depth(
         self, system_parent: SystemDefinition, branch_depth: int = 0
     ):
         for system_child in system_parent.sub_systems:
-            system_child.branch_depth = branch_depth + 1
-            self._set_system_branch_depth(
-                system_parent=system_child, branch_depth=branch_depth + 1
-            )
+            fold_tree(self._branch_depth_rule, system_child)(branch_depth + 1)
 
     @staticmethod
     def get_composition_formula(system: SystemDefinition) -> str | None:
@@ -250,11 +276,7 @@ class Simulation(BaseSimulation, Schema):
             system_parent (SystemDefinition): The upper-most level of the system hierarchy to consider.
 
         """
-        system_parent.composition_formula = Simulation.get_composition_formula(
-            system_parent
-        )
-        for child in system_parent.sub_systems:
-            Simulation.set_composition_formula(system_parent=child)
+        fold_tree(Simulation._composition_formula_rule, system_parent)
 
     # TODO enumerate normalization steps relevant to rep system in docstring
     def normalize(self, archive: 'EntryArchive', logger: 'BoundLogger') -> None:
@@ -269,16 +291,16 @@ class Simulation(BaseSimulation, Schema):
         """
         super(Schema, self).normalize(archive, logger)
 
-        # Setting up the `branch_depth` in the parent-child tree
+        # Set `composition_formula` and `branch_depth` of each tree in one traversal
         if self.model_system is None:
             return
         for system_parent in self.model_system.system_definitions:
             _ = system_parent.get_root_system()  # ensure no cycles in the tree
-            system_parent.branch_depth = 0
-            self.set_composition_formula(system_parent=system_parent)
-            if len(system_parent.sub_systems) == 0:
-                continue
-            self._set_system_branch_depth(system_parent=system_parent)
+            _, set_depth = fold_tree(
+                run_together(self._composition_formula_rule, self._branch_depth_rule),
+                system_parent,
+            )
+            set_depth(0)
 
 
 m_package.__init_metainfo__()
