@@ -2272,7 +2272,9 @@ class ModelSystem(ArchiveSection):
                 indices=sorted(unresolved),
             )
 
-        # The parser states the links; normalization only checks them.
+        # The parser states the links; normalization only checks them. Link targets
+        # read back from a stored archive are proxies, so they are compared through
+        # `m_resolved()`, the section they were resolved to.
         definition_ids = {id(definition) for definition in self.system_definitions}
         configuration_ids = {id(config) for config in self.configurations}
         outside: list[str] = []
@@ -2284,6 +2286,7 @@ class ModelSystem(ArchiveSection):
             if definition is None:
                 without_definition.append(index)
                 continue
+            definition = definition.m_resolved()
             if id(definition) not in definition_ids:
                 outside.append(f'configurations[{index}].system_definition')
                 continue
@@ -2313,24 +2316,30 @@ class ModelSystem(ArchiveSection):
             representative = definition.representative_configuration
             if representative is None:
                 if any(
-                    config.system_definition is definition
+                    config.system_definition is not None
+                    and config.system_definition.m_resolved() is definition
                     for config in self.configurations
                 ):
                     without_representative.append(index)
                 continue
+            representative = representative.m_resolved()
             if id(representative) not in configuration_ids:
                 outside.append(
                     f'system_definitions[{index}].representative_configuration'
                 )
                 continue
-            if representative.system_definition is not definition:
+            linked = representative.system_definition
+            if linked is None or linked.m_resolved() is not definition:
                 foreign_representative.append(index)
                 continue
             if id(representative) not in damaged_ids:
                 intact.append((definition, representative))
 
         if self.representative_configuration is not None:
-            if id(self.representative_configuration) not in configuration_ids:
+            if (
+                id(self.representative_configuration.m_resolved())
+                not in configuration_ids
+            ):
                 outside.append('representative_configuration')
         elif self.configurations:
             logger.error(

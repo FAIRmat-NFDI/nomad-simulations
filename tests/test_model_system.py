@@ -212,6 +212,21 @@ def _remove_d1_cells(sections: dict) -> dict:
     return sections
 
 
+def _read_back(sections: dict) -> dict:
+    """Serialize and read back the archive: every reference becomes a proxy."""
+    archive = EntryArchive(data=Simulation(model_system=sections['ms']))
+    model_system = EntryArchive.m_from_dict(archive.m_to_dict()).data.model_system
+    return {
+        'ms': model_system,
+        'd0': model_system.system_definitions[0],
+        'd1': model_system.system_definitions[1],
+    }
+
+
+def _represent_d0_by_c3_read_back(sections: dict) -> dict:
+    return _read_back(_represent_d0_by_c3(sections))
+
+
 def _empty_container(sections: dict) -> dict:
     return {'ms': ModelSystem()}
 
@@ -907,6 +922,19 @@ class TestModelSystem:
         'damage_links, expected_logs, expected_types',
         [
             pytest.param(_damage_nothing, [], ('bulk', 'bulk'), id='intact'),
+            pytest.param(_read_back, [], ('bulk', 'bulk'), id='intact-read-back'),
+            pytest.param(
+                _represent_d0_by_c3_read_back,
+                [
+                    (
+                        'ERROR',
+                        'System definitions whose representative_configuration belongs to another system definition.',
+                        {'system_definitions': [0]},
+                    )
+                ],
+                (None, 'bulk'),
+                id='representative-of-another-definition-read-back',
+            ),
             pytest.param(
                 _unset_c2_definition,
                 [
