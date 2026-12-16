@@ -4,8 +4,8 @@ from nomad.datamodel import EntryArchive
 
 from nomad_simulations.schema_packages.general import Simulation
 from nomad_simulations.schema_packages.model_system import (
-    AlternativeRepresentation,
     ModelSystem,
+    SystemDefinition,
 )
 from nomad_simulations.schema_packages.particle_state import AtomState
 
@@ -20,55 +20,53 @@ class TestSimulation:
     @pytest.mark.parametrize(
         'system, result',
         [
-            ([ModelSystem(name='depth 0')], [0]),
-            (
-                [
-                    ModelSystem(
-                        name='depth 0',
-                        sub_systems=[
-                            ModelSystem(name='depth 1'),
-                            ModelSystem(name='depth 1'),
-                        ],
-                    )
-                ],
+            pytest.param(SystemDefinition(name='depth 0'), [0], id='root-only'),
+            pytest.param(
+                SystemDefinition(
+                    name='depth 0',
+                    sub_systems=[
+                        SystemDefinition(name='depth 1'),
+                        SystemDefinition(name='depth 1'),
+                    ],
+                ),
                 [0, 1, 1],
+                id='two-children',
             ),
-            (
-                [
-                    ModelSystem(
-                        name='depth 0',
-                        sub_systems=[
-                            ModelSystem(
-                                name='depth 1',
-                                sub_systems=[ModelSystem(name='depth 2')],
-                            ),
-                            ModelSystem(name='depth 1'),
-                        ],
-                    )
-                ],
+            pytest.param(
+                SystemDefinition(
+                    name='depth 0',
+                    sub_systems=[
+                        SystemDefinition(
+                            name='depth 1',
+                            sub_systems=[SystemDefinition(name='depth 2')],
+                        ),
+                        SystemDefinition(name='depth 1'),
+                    ],
+                ),
                 [0, 1, 2, 1],
+                id='grandchild',
             ),
         ],
     )
-    def test_set_system_branch_depth(
-        self, system: list[ModelSystem], result: list[int]
-    ):
+    def test_set_system_branch_depth(self, system: SystemDefinition, result: list[int]):
         """
         Test the `_set_system_branch_depth` method.
 
         Args:
-            system (list[ModelSystem]): The system hierarchy to set the branch depths for.
+            system (SystemDefinition): The root of the system hierarchy to set the branch depths for.
             result (list[int]): The expected branch depths for each system in the hierarchy.
         """
-        simulation = Simulation(model_system=system)
-        for system_parent in simulation.model_system:
+        simulation = Simulation(model_system=ModelSystem(system_definitions=[system]))
+        for system_parent in simulation.model_system.system_definitions:
             system_parent.branch_depth = 0
             if len(system_parent.sub_systems) == 0:
                 continue
             simulation._set_system_branch_depth(system_parent=system_parent)
 
-        # TODO move this into its own method to handle `ModelSystem` hierarchies (see below `get_system_recurs`)
-        def get_flat_depths(system_parent: ModelSystem, quantity_name: str, value=None):
+        # TODO move this into its own method to handle `SystemDefinition` hierarchies (see below `get_system_recurs`)
+        def get_flat_depths(
+            system_parent: SystemDefinition, quantity_name: str, value=None
+        ):
             if value is None:
                 value = []
             for system_child in system_parent.sub_systems:
@@ -80,86 +78,61 @@ class TestSimulation:
             return value
 
         value = get_flat_depths(
-            system_parent=simulation.model_system[0],
+            system_parent=simulation.model_system.system_definitions[0],
             quantity_name='branch_depth',
             value=[0],
         )
         assert value == result
 
     @pytest.mark.parametrize(
-        'is_representative, has_atom_indices, mol_label_list, n_mol_list, atom_labels_list, composition_formula_list, custom_formulas',
+        'has_atom_indices, mol_label_list, n_mol_list, atom_labels_list, composition_formula_list, custom_formulas',
         [
-            (
-                True,
+            pytest.param(
                 True,
                 ['H20'],
                 [3],
                 [['H', 'O', 'O']],
                 ['group_H20(1)', 'H20(3)', 'H(1)O(2)', 'H(1)O(2)', 'H(1)O(2)'],
                 [None, None, None, None, None],
-            ),  # pure system
-            # (
-            #     False,
-            #     True,
-            #     ['H20'],
-            #     [3],
-            #     [['H', 'O', 'O']],
-            #     [None, None, None, None, None],
-            #     [None, None, None, None, None],
-            # ),  # non-representative system
-            (  # TODO - decide between tests above or below depending on scope of is_representative
-                False,
-                True,
-                ['H20'],
-                [3],
-                [['H', 'O', 'O']],
-                [
-                    'group_H20(1)',
-                    'H20(3)',
-                    'H(1)O(2)',
-                    'H(1)O(2)',
-                    'H(1)O(2)',
-                ],  # compute even if not representative
-                [None, None, None, None, None],
+                id='pure-system',
             ),
-            (
-                True,
+            pytest.param(
                 True,
                 [None],
                 [3],
                 [['H', 'O', 'O']],
                 ['H(3)O(6)', 'H(3)O(6)', 'H(1)O(2)', 'H(1)O(2)', 'H(1)O(2)'],
                 [None, None, None, None, None],
-            ),  # missing branch labels
-            (
-                True,
+                id='missing-branch-labels',
+            ),
+            pytest.param(
                 True,
                 ['H20'],
                 [3],
                 [[None, None, None]],
                 ['group_H20(1)', 'H20(3)', None, None, None],
                 [None, None, None, None, None],
-            ),  # missing atom labels
-            (
-                True,
+                id='missing-atom-labels',
+            ),
+            pytest.param(
                 False,
                 ['H20'],
                 [3],
                 [['H', 'O', 'O']],
                 ['group_H20(1)', 'H20(3)', None, None, None],
                 [None, None, None, None, None],
-            ),  # missing atom indices
-            (
-                True,
+                id='missing-atom-indices',
+            ),
+            pytest.param(
                 True,
                 ['H20'],
                 [3],
                 [['H', 'O', 'O']],
                 ['waters(1)', 'water_molecules(3)', 'H(1)O(2)', 'H(1)O(2)', 'H(1)O(2)'],
                 ['waters(1)', 'water_molecules(3)', None, None, None],
-            ),  # custom formulas
-            (
-                True,
+                id='custom-formulas',
+            ),
+            pytest.param(
                 True,
                 ['H20', 'Methane'],
                 [5, 2],
@@ -177,12 +150,12 @@ class TestSimulation:
                     'C(1)H(4)',
                 ],
                 [None, None, None, None, None, None, None, None, None, None],
-            ),  # binary mixture
+                id='binary-mixture',
+            ),
         ],
     )
     def test_system_hierarchy_for_molecules(
         self,
-        is_representative: bool,
         has_atom_indices: bool,
         mol_label_list: list[str],
         n_mol_list: list[int],
@@ -194,8 +167,6 @@ class TestSimulation:
         Test the `Simulation` normalization for obtaining `Model.System.composition_formula` for atoms and molecules.
 
         Args:
-            is_representative (bool): Specifies if branch_depth = 0 is representative or not.
-            If not representative, the composition formulas should not be generated.
             has_atom_indices (bool): Specifies if the atom_indices should be populated during parsing.
             Without atom_indices, the composition formulas for the deepest level of the hierarchy
             should not be populated.
@@ -210,25 +181,22 @@ class TestSimulation:
         """
 
         ### Generate the system hierarchy
-        simulation = Simulation()
-        model_system = ModelSystem(is_representative=True)
-        simulation.model_system.append(model_system)
+        model_system = SystemDefinition()
+        simulation = Simulation(
+            model_system=ModelSystem(system_definitions=[model_system])
+        )
         model_system.branch_label = 'Total System'
-        model_system.is_representative = is_representative
         model_system.composition_formula = custom_formulas[0]
         ctr_comp = 1
-        # Create an atomic cell (cell geometry only)
-        atomic_cell = AlternativeRepresentation()
-        model_system.representations.append(atomic_cell)
         if has_atom_indices:
             model_system.particle_indices = np.empty(0, dtype=np.int32)
 
-        # add the atoms to the ModelSystem's particle_states.
+        # add the atoms to the root SystemDefinition's particle_states.
         for mol_label, n_mol, atom_labels in zip(
             mol_label_list, n_mol_list, atom_labels_list
         ):
             # Create a branch (group) for this molecule type.
-            model_system_mol_group = ModelSystem()
+            model_system_mol_group = SystemDefinition()
             if has_atom_indices:
                 model_system_mol_group.particle_indices = np.empty(0, dtype=np.int32)
             model_system_mol_group.branch_label = (
@@ -239,7 +207,7 @@ class TestSimulation:
             model_system.sub_systems.append(model_system_mol_group)
             for _ in range(n_mol):
                 # Create a branch for an individual molecule.
-                model_system_mol = ModelSystem(branch_label=mol_label)
+                model_system_mol = SystemDefinition(branch_label=mol_label)
                 model_system_mol.branch_label = mol_label
                 model_system_mol.composition_formula = custom_formulas[ctr_comp]
                 ctr_comp += 1
@@ -274,8 +242,8 @@ class TestSimulation:
         assert model_system.composition_formula == composition_formula_list[0]
         ctr_comp = 1
 
-        # TODO move this into its own method to handle `ModelSystem` hierarchies (see above `get_flat_depths`)
-        def get_system_recurs(systems: list[ModelSystem], ctr_comp: int) -> int:
+        # TODO move this into its own method to handle `SystemDefinition` hierarchies (see above `get_flat_depths`)
+        def get_system_recurs(systems: list[SystemDefinition], ctr_comp: int) -> int:
             for sys in systems:
                 assert sys.composition_formula == composition_formula_list[ctr_comp]
                 ctr_comp += 1
@@ -308,13 +276,13 @@ class TestSimulation:
         """
         Root with no subsystems/particle_indices derives composition from its own symbols.
         """
-        root = ModelSystem(is_representative=True)
+        root = SystemDefinition()
         root.particle_states.extend(
             AtomState(chemical_symbol=symbol, atomic_number=number)
             for symbol, number in particle_identities
         )
 
-        sim = Simulation(model_system=[root])
+        sim = Simulation(model_system=ModelSystem(system_definitions=[root]))
         sim.normalize(EntryArchive(), logger=logger)
 
         assert root.particle_indices is None  # root doesn't store indices
@@ -324,12 +292,11 @@ class TestSimulation:
         """
         Pre-set custom composition on root is not overwritten during normalize.
         """
-        root = ModelSystem(is_representative=True, composition_formula='Custom(1)')
-        root.representations.append(AlternativeRepresentation())
+        root = SystemDefinition(composition_formula='Custom(1)')
         for sym in ['H', 'H', 'O']:
             root.particle_states.append(AtomState(chemical_symbol=sym))
 
-        sim = Simulation(model_system=[root])
+        sim = Simulation(model_system=ModelSystem(system_definitions=[root]))
         sim.normalize(EntryArchive(), logger=logger)
 
         assert root.composition_formula == 'Custom(1)'
@@ -337,30 +304,36 @@ class TestSimulation:
     @pytest.mark.parametrize(
         'children, expected',
         [
-            (
+            pytest.param(
                 [
-                    ModelSystem(name='group_PEO_0', branch_label='molecule_group'),
-                    ModelSystem(name='group_SOL', branch_label='molecule_group'),
+                    SystemDefinition(name='group_PEO_0', branch_label='molecule_group'),
+                    SystemDefinition(name='group_SOL', branch_label='molecule_group'),
                 ],
                 'group_PEO_0(1)group_SOL(1)',
+                id='distinct-names',
             ),
-            (
+            pytest.param(
                 [
-                    ModelSystem(name='PEO_0', branch_label='molecule'),
-                    ModelSystem(name='PEO_0', branch_label='molecule'),
+                    SystemDefinition(name='PEO_0', branch_label='molecule'),
+                    SystemDefinition(name='PEO_0', branch_label='molecule'),
                 ],
                 'PEO_0(2)',
+                id='repeated-name',
             ),
-            (
-                [ModelSystem(name='named'), ModelSystem(branch_label='fallback')],
+            pytest.param(
+                [
+                    SystemDefinition(name='named'),
+                    SystemDefinition(branch_label='fallback'),
+                ],
                 'fallback(1)named(1)',
+                id='branch-label-fallback',
             ),
         ],
     )
     def test_composition_counts_child_names_before_branch_roles(
         self, children, expected
     ):
-        system = ModelSystem(sub_systems=children)
+        system = SystemDefinition(sub_systems=children)
 
         assert Simulation.get_composition_formula(system) == expected
 
@@ -368,33 +341,33 @@ class TestSimulation:
         molecules = []
         for _ in range(2):
             molecules.append(
-                ModelSystem(
+                SystemDefinition(
                     name='PEO_0',
                     branch_label='molecule',
                     sub_systems=[
-                        ModelSystem(
+                        SystemDefinition(
                             name='group_CH3',
                             branch_label='monomer_group',
                             sub_systems=[
-                                ModelSystem(name='CH3', branch_label='monomer')
+                                SystemDefinition(name='CH3', branch_label='monomer')
                                 for _ in range(2)
                             ],
                         ),
-                        ModelSystem(
+                        SystemDefinition(
                             name='group_PEO_1',
                             branch_label='monomer_group',
                             sub_systems=[
-                                ModelSystem(name='PEO_1', branch_label='monomer')
+                                SystemDefinition(name='PEO_1', branch_label='monomer')
                                 for _ in range(3)
                             ],
                         ),
                     ],
                 )
             )
-        group = ModelSystem(
+        group = SystemDefinition(
             name='group_PEO_0', branch_label='molecule_group', sub_systems=molecules
         )
-        root = ModelSystem(sub_systems=[group])
+        root = SystemDefinition(sub_systems=[group])
 
         Simulation.set_composition_formula(root)
 
@@ -404,56 +377,18 @@ class TestSimulation:
             assert molecule.composition_formula == 'group_CH3(1)group_PEO_1(1)'
             assert molecule.sub_systems[0].composition_formula == 'CH3(2)'
             assert molecule.sub_systems[1].composition_formula == 'PEO_1(3)'
-        restored = ModelSystem.m_from_dict(root.m_to_dict())
+        restored = SystemDefinition.m_from_dict(root.m_to_dict())
         Simulation.set_composition_formula(restored)
         assert restored.m_to_dict() == root.m_to_dict()
 
     def test_custom_internal_composition_is_not_rewritten(self):
-        root = ModelSystem(
+        root = SystemDefinition(
             composition_formula='Custom(1)',
             sub_systems=[
-                ModelSystem(name='group_PEO_0', branch_label='molecule_group')
+                SystemDefinition(name='group_PEO_0', branch_label='molecule_group')
             ],
         )
 
         Simulation.set_composition_formula(root)
 
         assert root.composition_formula == 'Custom(1)'
-
-
-@pytest.mark.parametrize(
-    'initial_flags, expected_index, expected_flags',
-    [
-        # 1) zero representatives → promote last, index -1 (first pass)
-        ([False, False, False], -1, [False, False, True]),
-        # 2) multiple representatives → keep the last
-        ([True, False, True, False], 2, [False, False, True, False]),
-        # 3) exactly one representative → preserve it
-        ([False, True, False], 1, [False, True, False]),
-        # 4) singleton without representative → promote itself, index 0
-        ([False], 0, [True]),
-    ],
-)
-def test_representative_selection(initial_flags, expected_index, expected_flags):
-    sim = Simulation(
-        model_system=[
-            ModelSystem(name=f'S{i}', is_representative=flag)
-            for i, flag in enumerate(initial_flags)
-        ]
-    )
-
-    # First pass: preserves the API’s special-casing (-1 means “last element”)
-    sim.normalize(EntryArchive(), logger)
-    assert sim.representative_system_index == expected_index
-    assert [ms.is_representative for ms in sim.model_system] == expected_flags
-
-    # Second pass: flags unchanged; index becomes canonical (non-negative)
-    sim.normalize(EntryArchive(), logger)
-    assert [ms.is_representative for ms in sim.model_system] == expected_flags
-    expected_canonical_index = expected_flags.index(True)
-    assert sim.representative_system_index == expected_canonical_index
-
-    # Third pass: idempotent (no further changes)
-    sim.normalize(EntryArchive(), logger)
-    assert [ms.is_representative for ms in sim.model_system] == expected_flags
-    assert sim.representative_system_index == expected_canonical_index

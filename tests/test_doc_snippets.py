@@ -109,17 +109,21 @@ def _coverage_skipped_snippets() -> set[str]:
 
 def test_minimal_model_system_example():
     model_system = minimal_model_system_example()
-    assert model_system.is_representative is True
-    assert len(model_system.particle_states) == 2
-    assert model_system.periodic_boundary_conditions == [True, True, True]
-    assert np.asarray(model_system.lattice_vectors.magnitude).shape == (3, 3)
-    assert np.asarray(model_system.positions.magnitude).shape == (2, 3)
+    definition = model_system.system_definitions[0]
+    configuration = model_system.configurations[0]
+    assert configuration.system_definition is definition
+    assert definition.representative_configuration is configuration
+    assert model_system.representative_configuration is configuration
+    assert len(definition.particle_states) == 2
+    assert definition.periodic_boundary_conditions == [True, True, True]
+    assert np.asarray(configuration.lattice_vectors.magnitude).shape == (3, 3)
+    assert np.asarray(configuration.positions.magnitude).shape == (2, 3)
 
 
 def test_alternative_representation_example():
-    model_system = alternative_representation_example()
-    assert len(model_system.representations) == 1
-    rep = model_system.representations[0]
+    configuration = alternative_representation_example()
+    assert len(configuration.representations) == 1
+    rep = configuration.representations[0]
     assert rep.name == 'primitive'
     assert rep.crystal_cell_type == 'primitive'
     assert np.asarray(rep.lattice_vectors.magnitude).shape == (3, 3)
