@@ -1,12 +1,20 @@
+from dataclasses import dataclass
+
 import pytest
 import structlog
+from nomad.datamodel.data import ArchiveSection
 from nomad.utils import get_logger
 
 from nomad_simulations.schema_packages.model_system import (
     Symmetry,
     SystemDefinition,
 )
+from nomad_simulations.schema_packages.outputs import Outputs
 from nomad_simulations.schema_packages.particle_state import AtomState
+from nomad_simulations.schema_packages.properties import (
+    ElectronicDensityOfStates,
+    ElectronicEigenvalues,
+)
 from nomad_simulations.schema_packages.utils import get_sibling_section, log
 
 from . import logger
@@ -71,136 +79,161 @@ def test_log(func, logger_kwarg, logger_name, log_output):
     )
 
 
-def test_get_sibling_section_result_idempotent_and_no_mutation():
+@dataclass
+class SiblingLayout:
+    """
+    A parent section holding the section a lookup starts from and a repeating sibling
+    subsection. The tests of `get_sibling_section` only use these fields, so the carrier
+    can be swapped by editing its builder.
+    """
+
+    parent: ArchiveSection
+    section: ArchiveSection  # where the lookup starts
+    sibling_name: str  # repeating subsection of the parent
+    siblings: list  # its entries, in order
+    cache_keys: list[str]  # expected cache keys for the indices 0 and 1
+    out_of_range_key: str  # expected cache key for the index 5
+    missing_name: str  # a name the parent has no subsection for
+    missing_key: str  # expected cache key for `missing_name` at the index 0
+
+
+def _system_definition_layout() -> SiblingLayout:
     parent = SystemDefinition()
-    c0 = AtomState(chemical_symbol='H')
-    c1 = AtomState(chemical_symbol='O')
-    parent.particle_states.extend([c0, c1])
-    s = Symmetry()
-    parent.representative_symmetry = s
+    siblings = [AtomState(chemical_symbol='H'), AtomState(chemical_symbol='O')]
+    parent.particle_states.extend(siblings)
+    section = Symmetry()
+    parent.representative_symmetry = section
+    return SiblingLayout(
+        parent=parent,
+        section=section,
+        sibling_name='particle_states',
+        siblings=siblings,
+        cache_keys=['_sibling_particle_states_0', '_sibling_particle_states_1'],
+        out_of_range_key='_sibling_particle_states_5',
+        missing_name='cell',
+        missing_key='_sibling_cell_0',
+    )
 
-    # First call
-    got0 = get_sibling_section(s, 'particle_states', logger, index_sibling=0)
-    got1 = get_sibling_section(s, 'particle_states', logger, index_sibling=1)
 
-    assert got0 is c0
-    assert got1 is c1
+def _outputs_layout() -> SiblingLayout:
+    """The layout in which `ElectronicDensityOfStates` uses the lookup."""
+    parent = Outputs()
+    siblings = [ElectronicEigenvalues(), ElectronicEigenvalues()]
+    parent.electronic_eigenvalues.extend(siblings)
+    section = ElectronicDensityOfStates()
+    parent.electronic_dos.append(section)
+    return SiblingLayout(
+        parent=parent,
+        section=section,
+        sibling_name='electronic_eigenvalues',
+        siblings=siblings,
+        cache_keys=[
+            '_sibling_electronic_eigenvalues_0',
+            '_sibling_electronic_eigenvalues_1',
+        ],
+        out_of_range_key='_sibling_electronic_eigenvalues_5',
+        missing_name='cell',
+        missing_key='_sibling_cell_0',
+    )
 
-    # Second call (idempotent return values; we purposefully do NOT assert on logs)
-    got0_bis = get_sibling_section(s, 'particle_states', logger, index_sibling=0)
-    got1_bis = get_sibling_section(s, 'particle_states', logger, index_sibling=1)
 
-    assert got0_bis is c0
-    assert got1_bis is c1
+@pytest.fixture(
+    params=[
+        pytest.param(_system_definition_layout, id='system-definition'),
+        pytest.param(_outputs_layout, id='outputs'),
+    ]
+)
+def sibling_layout(request) -> SiblingLayout:
+    return request.param()
 
-    # Structure was not mutated by calls
-    assert parent.particle_states == [c0, c1]
-    assert parent.representative_symmetry == s
+
+def assert_layout_unchanged(layout: SiblingLayout) -> None:
+    assert list(getattr(layout.parent, layout.sibling_name)) == layout.siblings
+    assert layout.section.m_parent is layout.parent
+
+
+def test_get_sibling_section_result_idempotent_and_no_mutation(sibling_layout):
+    layout = sibling_layout
+    for _ in range(2):  # the second round must return the same objects
+        for index, expected in enumerate(layout.siblings):
+            got = get_sibling_section(
+                layout.section, layout.sibling_name, logger, index_sibling=index
+            )
+            assert got is expected
+    assert_layout_unchanged(layout)
 
 
 @pytest.mark.parametrize(
-    'sibling_section_name, index_sibling, expected',
+    'use_sibling_name, index_sibling',
     [
-        pytest.param('', 0, None, id='empty-name'),
-        pytest.param('particle_states', 5, None, id='index-out-of-bounds'),
+        pytest.param(False, 0, id='empty-name'),
+        pytest.param(True, 5, id='index-out-of-bounds'),
     ],
 )
 def test_get_sibling_section_edge_cases_stable(
-    sibling_section_name, index_sibling, expected
+    sibling_layout, use_sibling_name, index_sibling
 ):
-    parent = SystemDefinition()
-    particle_state = AtomState(chemical_symbol='H')
-    symm = Symmetry()
-    parent.particle_states.append(particle_state)
-    parent.representative_symmetry = symm
-
-    # Call twice; both should yield the same (None here)
-    out1 = get_sibling_section(
-        symm, sibling_section_name, logger, index_sibling=index_sibling
-    )
-    out2 = get_sibling_section(
-        symm, sibling_section_name, logger, index_sibling=index_sibling
-    )
-
-    assert out1 is expected
-    assert out2 is expected
-
-    # No mutation of structure
-    assert parent.particle_states == [particle_state]
-    assert parent.representative_symmetry == symm
+    layout = sibling_layout
+    name = layout.sibling_name if use_sibling_name else ''
+    for _ in range(2):
+        assert (
+            get_sibling_section(
+                layout.section, name, logger, index_sibling=index_sibling
+            )
+            is None
+        )
+    assert_layout_unchanged(layout)
 
 
-def test_get_sibling_section_uses_cache():
+def test_get_sibling_section_uses_cache(sibling_layout):
     """Test that get_sibling_section caches results to avoid repeated XPath lookups."""
-    parent = SystemDefinition()
-    c0 = AtomState(chemical_symbol='H')
-    c1 = AtomState(chemical_symbol='O')
-    parent.particle_states.extend([c0, c1])
-    s = Symmetry()
-    parent.representative_symmetry = s
+    layout = sibling_layout
+    cache = layout.section.m_cache
+    assert not any(key in cache for key in layout.cache_keys)
 
-    # Verify cache is initially empty
-    assert '_sibling_particle_states_0' not in s.m_cache
-    assert '_sibling_particle_states_1' not in s.m_cache
+    # First call populates the cache, the second returns the cached object
+    got0 = get_sibling_section(layout.section, layout.sibling_name, logger)
+    assert got0 is layout.siblings[0]
+    assert cache[layout.cache_keys[0]] is layout.siblings[0]
+    got0_cached = get_sibling_section(layout.section, layout.sibling_name, logger)
+    assert got0_cached is cache[layout.cache_keys[0]]
 
-    # First call - should populate cache
-    got0 = get_sibling_section(s, 'particle_states', logger, index_sibling=0)
-    assert got0 is c0
-    assert '_sibling_particle_states_0' in s.m_cache
-    assert s.m_cache['_sibling_particle_states_0'] is c0
-
-    # Second call - should use cache
-    got0_cached = get_sibling_section(s, 'particle_states', logger, index_sibling=0)
-    assert got0_cached is c0
-    assert got0_cached is s.m_cache['_sibling_particle_states_0']
-
-    # Different index - should create separate cache entry
-    got1 = get_sibling_section(s, 'particle_states', logger, index_sibling=1)
-    assert got1 is c1
-    assert '_sibling_particle_states_1' in s.m_cache
-    assert s.m_cache['_sibling_particle_states_1'] is c1
+    # A different index gets its own entry
+    got1 = get_sibling_section(
+        layout.section, layout.sibling_name, logger, index_sibling=1
+    )
+    assert got1 is layout.siblings[1]
+    assert cache[layout.cache_keys[1]] is layout.siblings[1]
 
 
-def test_get_sibling_section_caches_none_results():
+def test_get_sibling_section_caches_none_results(sibling_layout):
     """Test that None results (failed lookups) are also cached to avoid repeated failures."""
-    parent = SystemDefinition()
-    particle_state = AtomState(chemical_symbol='H')
-    parent.particle_states.append(particle_state)
-    s = Symmetry()
-    parent.representative_symmetry = s
+    layout = sibling_layout
+    cache = layout.section.m_cache
+    assert layout.out_of_range_key not in cache
 
-    # Out of bounds lookup - should cache None
-    cache_key = '_sibling_particle_states_5'
-    assert cache_key not in s.m_cache
-
-    result1 = get_sibling_section(s, 'particle_states', logger, index_sibling=5)
+    result1 = get_sibling_section(
+        layout.section, layout.sibling_name, logger, index_sibling=5
+    )
     assert result1 is None
-    assert cache_key in s.m_cache
-    assert s.m_cache[cache_key] is None
+    assert layout.out_of_range_key in cache
+    assert cache[layout.out_of_range_key] is None
 
-    # Second call - should return cached None
-    result2 = get_sibling_section(s, 'particle_states', logger, index_sibling=5)
+    result2 = get_sibling_section(
+        layout.section, layout.sibling_name, logger, index_sibling=5
+    )
     assert result2 is None
-    assert result2 is s.m_cache[cache_key]
 
 
-def test_get_sibling_section_cache_key_uniqueness():
+def test_get_sibling_section_cache_key_uniqueness(sibling_layout):
     """Test that cache keys are unique per sibling name and index."""
-    parent = SystemDefinition()
-    particle_state = AtomState(chemical_symbol='H')
-    parent.particle_states.append(particle_state)
-    s = Symmetry()
-    parent.representative_symmetry = s
+    layout = sibling_layout
+    get_sibling_section(layout.section, layout.sibling_name, logger)
+    get_sibling_section(layout.section, layout.missing_name, logger)
 
-    # Cache different siblings
-    get_sibling_section(s, 'particle_states', logger, index_sibling=0)
-    get_sibling_section(s, 'cell', logger, index_sibling=0)
-
-    # Should have separate cache entries
-    assert '_sibling_particle_states_0' in s.m_cache
-    assert '_sibling_cell_0' in s.m_cache
-    assert s.m_cache['_sibling_particle_states_0'] is not None
-    # cell might be None but key should exist
+    cache = layout.section.m_cache
+    assert cache[layout.cache_keys[0]] is layout.siblings[0]
+    assert layout.missing_key in cache  # holds None: the parent has no such section
 
 
 # ! Missing test for RusselSandersState (but this class will probably be deprecated)
