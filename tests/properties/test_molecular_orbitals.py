@@ -21,7 +21,7 @@ from . import logger
 
 
 class RecordingLogger:
-    def __init__(self):
+    def __init__(self) -> None:
         self.errors: list[str] = []
         self.error_contexts: list[dict] = []
         self.warnings: list[str] = []

@@ -6,10 +6,10 @@ if TYPE_CHECKING:
 
 import numpy as np
 import pint
-from nomad.config import config
 from nomad.datamodel.hdf5 import HDF5Dataset, HDF5Wrapper
 from nomad.metainfo import MEnum, Quantity, Reference, SectionProxy
 
+from nomad_simulations.schema_packages import _get_plugin_configuration
 from nomad_simulations.schema_packages.data_types import (
     Bound,
     m_float_bounded,
@@ -17,9 +17,7 @@ from nomad_simulations.schema_packages.data_types import (
 )
 from nomad_simulations.schema_packages.physical_property import PhysicalProperty
 
-configuration = config.get_plugin_entry_point(
-    'nomad_simulations.schema_packages:nomad_simulations_plugin'
-)
+configuration = _get_plugin_configuration()
 
 
 class MolecularOrbitals(PhysicalProperty):

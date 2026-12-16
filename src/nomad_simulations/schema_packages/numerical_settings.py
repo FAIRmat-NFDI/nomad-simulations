@@ -5,7 +5,6 @@ import numpy as np
 import pint
 import seekpath
 import spglib
-from nomad.config import config
 from nomad.datamodel.data import ArchiveSection
 from nomad.metainfo import JSON, MEnum, Quantity, Section, SectionProxy, SubSection
 from nomad.units import ureg
@@ -17,14 +16,13 @@ if TYPE_CHECKING:
     from nomad.metainfo import Section
     from structlog.stdlib import BoundLogger
 
+from nomad_simulations.schema_packages import _get_plugin_configuration
 from nomad_simulations.schema_packages.data_types import positive_float
 from nomad_simulations.schema_packages.model_system import ModelSystem
 from nomad_simulations.schema_packages.particle_state import AtomState
 from nomad_simulations.schema_packages.utils import log
 
-configuration = config.get_plugin_entry_point(
-    'nomad_simulations.schema_packages:nomad_simulations_plugin'
-)
+configuration = _get_plugin_configuration()
 
 
 class NumericalSettings(ArchiveSection):

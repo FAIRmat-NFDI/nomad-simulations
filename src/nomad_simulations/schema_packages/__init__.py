@@ -1,4 +1,4 @@
-from typing import Any
+from typing import Any, cast
 
 from nomad.config.models.plugins import SchemaPackageEntryPoint
 from nomad.units import ureg
@@ -63,7 +63,20 @@ class NOMADSimulationsEntryPoint(SchemaPackageEntryPoint):
         return m_package
 
 
-nomad_simulations_plugin = NOMADSimulationsEntryPoint(
+# Mypy treats the positional defaults in Pydantic's Field() as required arguments.
+nomad_simulations_plugin = NOMADSimulationsEntryPoint(  # type: ignore[call-arg]
     name='NOMADSimulations',
     description='A NOMAD plugin for FAIR schemas for simulation data.',
 )
+
+
+def _get_plugin_configuration() -> NOMADSimulationsEntryPoint:
+    """Return the registered simulations entry point with its configured overrides."""
+    from nomad.config import config
+
+    return cast(
+        NOMADSimulationsEntryPoint,
+        config.get_plugin_entry_point(
+            'nomad_simulations.schema_packages:nomad_simulations_plugin'
+        ),
+    )

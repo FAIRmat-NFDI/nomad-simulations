@@ -7,11 +7,11 @@ if TYPE_CHECKING:
     from structlog.stdlib import BoundLogger
 
 import numpy as np
-from nomad.config import config
 from nomad.datamodel.data import Schema
 from nomad.datamodel.metainfo.basesections import Activity, Entity
 from nomad.metainfo import Quantity, SchemaPackage, Section, SubSection
 
+from nomad_simulations.schema_packages import _get_plugin_configuration
 from nomad_simulations.schema_packages.model_method import ModelMethod
 from nomad_simulations.schema_packages.model_system import ModelSystem
 from nomad_simulations.schema_packages.outputs import Outputs
@@ -19,9 +19,7 @@ from nomad_simulations.schema_packages.utils import get_composition, log
 
 from .common import SimulationTime
 
-configuration = config.get_plugin_entry_point(
-    'nomad_simulations.schema_packages:nomad_simulations_plugin'
-)
+configuration = _get_plugin_configuration()
 
 m_package = SchemaPackage()
 

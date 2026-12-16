@@ -1,10 +1,9 @@
 from typing import TYPE_CHECKING
 
 import numpy as np
-import pint
-from nomad.config import config
 from nomad.metainfo import Quantity, SubSection
 
+from nomad_simulations.schema_packages import _get_plugin_configuration
 from nomad_simulations.schema_packages.variables import KLinePath
 
 if TYPE_CHECKING:
@@ -18,9 +17,7 @@ from nomad_simulations.schema_packages.properties.electronic_eigenvalues import 
 from nomad_simulations.schema_packages.properties.fermi_surface import FermiSurface
 from nomad_simulations.schema_packages.utils import log
 
-configuration = config.get_plugin_entry_point(
-    'nomad_simulations.schema_packages:nomad_simulations_plugin'
-)
+configuration = _get_plugin_configuration()
 
 
 class ElectronicBandStructure(ElectronicEigenvalues):
@@ -44,7 +41,7 @@ class ElectronicBandStructure(ElectronicEigenvalues):
         """,
     )
 
-    def resolve_reciprocal_cell(self) -> pint.Quantity | None:
+    def resolve_reciprocal_cell(self) -> KSpace:
         """
         Resolve the reciprocal cell from the `KSpace` numerical settings section.
         """

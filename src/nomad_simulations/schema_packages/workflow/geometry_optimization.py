@@ -9,6 +9,7 @@ from nomad_simulations.schema_packages.utils import log
 
 from .general import (
     SerialWorkflow,
+    SimulationTask,
     SimulationWorkflowMethod,
     SimulationWorkflowResults,
     WorkflowConvergenceTarget,
@@ -300,7 +301,7 @@ class GeometryOptimization(SerialWorkflow):
 
     def _create_task_for_output(
         self, n: int, output, archive: EntryArchive, logger: BoundLogger
-    ) -> Task:
+    ) -> SimulationTask:
         """Create appropriate task type (SinglePoint or generic Task) for an output."""
         task_name = f'{self._task_label} {n}'
         output_link = Link(name='Outputs', section=output)
@@ -321,7 +322,7 @@ class GeometryOptimization(SerialWorkflow):
             return task
 
         # Otherwise create generic task
-        return Task(name=task_name, outputs=[output_link])
+        return SimulationTask(name=task_name, outputs=[output_link])
 
     def _add_convergence_to_task(self, task: SinglePoint, logger: BoundLogger) -> None:
         """Add convergence analysis to a SinglePoint task."""

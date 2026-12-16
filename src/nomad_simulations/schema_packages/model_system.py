@@ -18,7 +18,7 @@
 
 import re
 from hashlib import sha1
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, cast
 
 import ase
 import ase.units
@@ -35,7 +35,6 @@ from matid.classification.classifications import (
     Surface,
 )
 from nomad.atomutils import Formula, get_normalized_wyckoff, search_aflow_prototype
-from nomad.config import config
 from nomad.datamodel.context import Context
 from nomad.datamodel.data import ArchiveSection
 from nomad.datamodel.metainfo.basesections.v2 import System
@@ -43,6 +42,7 @@ from nomad.metainfo import MEnum, Quantity, SectionProxy, SubSection
 from nomad.metainfo.metainfo import Section
 from nomad.units import ureg
 
+from nomad_simulations.schema_packages import _get_plugin_configuration
 from nomad_simulations.schema_packages.data_types import strictly_positive_int
 from nomad_simulations.schema_packages.utils import log
 
@@ -61,9 +61,7 @@ from nomad_simulations.schema_packages.particle_state import (
     ParticleState,
 )
 
-configuration = config.get_plugin_entry_point(
-    'nomad_simulations.schema_packages:nomad_simulations_plugin'
-)
+configuration = _get_plugin_configuration()
 
 
 def _check_implemented(func: 'Callable'):
@@ -996,7 +994,7 @@ class GlobalCrystalSymmetry(GlobalSymmetry):
         Returns:
             The primitive and standardized `AlternativeRepresentation` sections, if resolved.
         """
-        symmetry = {}
+        symmetry: dict[str, Any] = {}
         try:
             ase_atoms = model_system.to_ase_atoms(
                 representation_index=None, logger=logger
@@ -1025,7 +1023,8 @@ class GlobalCrystalSymmetry(GlobalSymmetry):
         symmetry['hall_symbol'] = symmetry_analyzer.get_hall_symbol()
         symmetry['hall_number'] = symmetry_analyzer.get_hall_number()
         symmetry['point_group_symbol'] = symmetry_analyzer.get_point_group()
-        symmetry['space_group_number'] = symmetry_analyzer.get_space_group_number()
+        space_group_number = symmetry_analyzer.get_space_group_number()
+        symmetry['space_group_number'] = space_group_number
         symmetry['space_group_symbol'] = (
             symmetry_analyzer.get_space_group_international_short()
         )
@@ -1108,7 +1107,7 @@ class GlobalCrystalSymmetry(GlobalSymmetry):
 
         # Getting prototype_formula, prototype_aflow_id, and strukturbericht designation from
         # standarized Wyckoff numbers and the space group number
-        if symmetry.get('space_group_number') and conventional_cell is not None:
+        if space_group_number and conventional_cell is not None:
             # Retrieve the expanded conventional system (an ASE.Atoms object) from the analyzer.
             conventional_system = symmetry_analyzer.get_conventional_system()
             # Use the conventional system to get the expanded atomic numbers.
@@ -1119,7 +1118,7 @@ class GlobalCrystalSymmetry(GlobalSymmetry):
                 atomic_numbers=conventional_num, wyckoff_letters=conventional_wyckoff
             )
             aflow_prototype = search_aflow_prototype(
-                space_group=symmetry.get('space_group_number'),
+                space_group=space_group_number,
                 norm_wyckoff=norm_wyckoff,
             )
             if aflow_prototype:
@@ -2131,7 +2130,7 @@ class ModelSystem(System, Representation):
             if id(parent) in seen:
                 raise RuntimeError('Cycle detected in ModelSystem parent chain.')
             seen.add(id(parent))
-            node = parent
+            node = cast(ModelSystem, parent)
 
         return node
 
