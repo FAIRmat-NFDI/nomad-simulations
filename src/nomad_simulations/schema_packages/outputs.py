@@ -217,6 +217,15 @@ class Outputs(SimulationTime):
         """,
     )
 
+    model_system_ref_index = Quantity(
+        type=np.int32,
+        description="""
+        Parser input: index of the configuration in `ModelSystem.configurations`; a
+        negative index counts from the end. Resolved into `model_system_ref` and
+        cleared before normalization.
+        """,
+    )
+
     model_method_ref = Quantity(
         type=ModelMethod,
         description="""

@@ -131,6 +131,7 @@ classDiagram
 | Quantity | Type | Description |
 |---|---|---|
 | `model_system_ref` | Reference | Reference to the `Configuration` for which the output physical properties were calculated. Stated by the parser; unset means unknown. |
+| `model_system_ref_index` | m_int32(int32) | Parser input: index of the configuration in `ModelSystem.configurations`; a negative index counts from the end. Resolved into `model_system_ref` and cleared before normalization. |
 | `model_method_ref` | Reference | Reference to the `ModelMethod` section containing the details of the mathematical model with which the output physical properties were calculated. |
 
 ### `SCFSteps`
