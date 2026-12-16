@@ -24,7 +24,7 @@ from nomad_simulations.schema_packages.data_types import (
     positive_int,
     unit_float,
 )
-from nomad_simulations.schema_packages.model_system import ModelSystem
+from nomad_simulations.schema_packages.model_system import SystemDefinition
 from nomad_simulations.schema_packages.numerical_settings import NumericalSettings
 from nomad_simulations.schema_packages.particle_state import (
     AtomState,
@@ -1245,31 +1245,24 @@ class TB(ModelMethodElectronic):
 
     def resolve_orbital_references(
         self,
-        model_system: ModelSystem,
+        system_definition: SystemDefinition,
         logger: 'BoundLogger',
     ) -> list[ElectronicState] | None:
         """
-        Resolves references to the `ElectronicState` sections from the system definition of the
-        representative configuration of a `ModelSystem`, when it has child system(s) typed
-        'active_atom'. This uses the new design:
+        Resolves references to the `ElectronicState` sections from a system definition
+        that has child system(s) typed 'active_atom':
 
-        - The parent SystemDefinition stores per-atom data in `particle_states`.
+        - The root SystemDefinition stores per-atom data in `particle_states`.
         - The child system(s) typed 'active_atom' list indices in `particle_indices`.
         - We gather `ElectronicState` from each relevant particle_states entry.
 
         Args:
-            model_system (ModelSystem): The `ModelSystem` section.
+            system_definition (SystemDefinition): The root system definition.
             logger (BoundLogger): The logger to log messages.
 
         Returns:
             `list[ElectronicState] | None`: The resolved references to the `ElectronicState` sections.
         """
-        # Without a stated representative configuration and its system definition, bail out of normalization
-        representative = model_system.representative_configuration
-        if representative is None or representative.system_definition is None:
-            return None
-        system_definition = representative.system_definition
-
         # If no child SystemDefinition sections exist, bail out of normalization
         if not system_definition.sub_systems:
             logger.warning(
@@ -1335,8 +1328,18 @@ class TB(ModelMethodElectronic):
                 'Could not find the `ModelSystem` sections. References to `ElectronicState` will not be resolved.'
             )
             return
-        orbitals_ref = self.resolve_orbital_references(
-            model_system=model_system, logger=logger
+        # The system definition of the representative configuration; without either,
+        # no orbitals are resolved
+        representative = model_system.representative_configuration
+        system_definition = (
+            representative.system_definition if representative is not None else None
+        )
+        orbitals_ref = (
+            self.resolve_orbital_references(
+                system_definition=system_definition, logger=logger
+            )
+            if system_definition is not None
+            else None
         )
         if orbitals_ref is not None and len(orbitals_ref) > 0 and not self.orbitals_ref:
             self.n_orbitals_per_atom = len(orbitals_ref)
