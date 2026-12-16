@@ -3,7 +3,7 @@
 ## Required Rules
 
 1. State every link.
-Do: set `Configuration.system_definition` on every configuration, `SystemDefinition.representative_configuration` on every system definition with a structure, and `ModelSystem.representative_configuration` once per entry, also when there is a single configuration.
+Do: set `Configuration.system_definition` on every configuration, `SystemDefinition.representative_configuration` on every root system definition with a structure (a subsystem shares the configurations of its root), and `ModelSystem.representative_configuration` once per entry, also when there is a single configuration. A mapping parser that cannot write a reference may state these links as indices instead (`Configuration.system_definition_index`, `SystemDefinition.representative_configuration_index`, `ModelSystem.representative_configuration_index`), which the parser resolves into the references before normalization; a negative index counts from the end, and an index still set at normalization is reported and unset.
 Do not: rely on the schema to pick a first or last section; an unset link means not parsed and not inferable, and the properties that depend on it stay unset.
 Reference: [Model System](../explanation/model_system/overview.md), [Normalization](normalize.md)
 
