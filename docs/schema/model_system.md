@@ -42,6 +42,7 @@ classDiagram
 | Quantity | Type | Description |
 |---|---|---|
 | `representative_configuration` | Reference | Configuration that stands for the entry, e.g. in search and on the material page. Stated by the parser; unset means unknown. |
+| `representative_configuration_index` | m_int32(int32) | Parser input: index of the representative configuration in `configurations`. Resolved into `representative_configuration` and cleared before normalization. |
 
 ### `SystemDefinition`
 
@@ -55,6 +56,7 @@ classDiagram
 | `type` | Enum | Type of the system (atom, bulk, surface, etc.) which is determined by the normalizer on the representative configuration. |
 | `dimensionality` | m_int32(int32) | <details><summary>Dimensionality of the system: 0, 1, 2, or 3 dimensions.</summary>Dimensionality of the system: 0, 1, 2, or 3 dimensions. For atomistic systems this<br>is automatically evaluated on the representative configuration by using the<br>topology-scaling algorithm:<br>https://doi.org/10.1103/PhysRevLett.118.106101.</details> |
 | `representative_configuration` | Reference | Configuration on which the structure-dependent properties of this system definition (`type`, `dimensionality`, `representative_symmetry`) are determined. Stated by the parser; unset means unknown. |
+| `representative_configuration_index` | m_int32(int32) | Parser input: index of the representative configuration in `ModelSystem.configurations`. Resolved into `representative_configuration` and cleared before normalization. |
 | `branch_label` | m_str(str) | Label of the specific branch in the hierarchical `SystemDefinition` tree. |
 | `branch_depth` | m_int32(int32) | Index refering to the depth of a branch in the hierarchical `SystemDefinition` tree. |
 | `particle_indices` | m_int32(int32) (shape: ['*']) | <details><summary>Global indices of the particles that belong to this subsystem,</summary>Global indices of the particles that belong to this subsystem,<br>counted from the root `SystemDefinition`.<br>**Example (SrTiO_3 primitive cell)**<br>parent particle_states   : ['Sr', 'Ti', 'O', 'O', 'O']  # → indices 0-4<br>Ti-only subsystem      : particle_indices = [1]<br>Ti + apical-O subsystem: particle_indices = [1, 4]</details> |
@@ -75,6 +77,7 @@ classDiagram
 |---|---|---|
 | `step` | m_int32(int32) | Source step number of this configuration, e.g. the MD integration step or the geometry-optimization iteration. Leave unset when unknown. |
 | `system_definition` | Reference | <details><summary>System definition holding the identity of the particles of this configuration.</summary>System definition holding the identity of the particles of this configuration.<br>The particle order of `positions`, `velocities` and `fractional_coordinates` is<br>the order of `particle_states` in the referenced system definition.<br>Stated by the parser; unset means unknown.</details> |
+| `system_definition_index` | m_int32(int32) | Parser input: index of the system definition in `ModelSystem.system_definitions`. Resolved into `system_definition` and cleared before normalization. |
 | `positions` | m_float64(float64) (shape: ['*', 3]) | <details><summary>Cartesian coordinates of all particles in the configuration.</summary>Cartesian coordinates of all particles in the configuration. Values are expressed in<br>an implicit Cartesian coordinate system with axes ordered as (x, y, z). The orientation<br>of this frame is determined by the simulation code or parser that generates the data.<br>Particles are in the order of `particle_states` in the referenced `system_definition`;<br>subsystems of that system definition reference these positions via particle_indices.</details> |
 | `velocities` | m_float64(float64) (shape: ['*', 3]) | Velocities of the particles: I.e., the change in cartesian coordinates of the particle position with time. |
 | `coordinates_system` | Enum | <details><summary>Coordinate system convention used to interpret the positions quantity.</summary>Coordinate system convention used to interpret the positions quantity. Defaults to 'cartesian',<br>which is used in practice for almost all simulation data.<br>For 'cartesian', positions and lattice_vectors are expressed in an implicit Cartesian frame (x, y, z).<br>\| name       \| description \| dimensionalities \| coordinates \|<br>\|------------\|-------------\|------------------\|-------------\|<br>\| cartesian  \| implicit Cartesian coordinate system \| 1, 2, 3 \| x, y, z \|<br>\| cylindrical\| cylindrical symmetry \| 3 \| r, theta, z \|<br>\| spherical  \| spherical symmetry \| 3 \| r, theta, phi \|<br>\| ellipsoidal\| spherically elongated system \| 3 \| r, theta, phi \|<br>\| polar      \| spherical symmetry \| 2 \| r, theta \|</details> |

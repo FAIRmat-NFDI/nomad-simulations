@@ -1308,6 +1308,15 @@ class SystemDefinition(System):  # SlowVaryingModel
         """,
     )
 
+    representative_configuration_index = Quantity(
+        type=np.int32,
+        description="""
+        Parser input: index of the representative configuration in
+        `ModelSystem.configurations`. Resolved into `representative_configuration` and
+        cleared before normalization.
+        """,
+    )
+
     representative_symmetry = SubSection(
         sub_section=GlobalSymmetry.m_def,
         description="""
@@ -1824,6 +1833,14 @@ class Configuration(ArchiveSection):  # FastVaryingModel
         """,
     )
 
+    system_definition_index = Quantity(
+        type=np.int32,
+        description="""
+        Parser input: index of the system definition in `ModelSystem.system_definitions`.
+        Resolved into `system_definition` and cleared before normalization.
+        """,
+    )
+
     positions = Quantity(
         type=np.float64,
         shape=['*', 3],
@@ -2187,6 +2204,14 @@ class ModelSystem(ArchiveSection):
         description="""
         Configuration that stands for the entry, e.g. in search and on the material page.
         Stated by the parser; unset means unknown.
+        """,
+    )
+
+    representative_configuration_index = Quantity(
+        type=np.int32,
+        description="""
+        Parser input: index of the representative configuration in `configurations`.
+        Resolved into `representative_configuration` and cleared before normalization.
         """,
     )
 
