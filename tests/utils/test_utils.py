@@ -3,10 +3,10 @@ import structlog
 from nomad.utils import get_logger
 
 from nomad_simulations.schema_packages.model_system import (
-    AlternativeRepresentation,
-    Configuration,
     Symmetry,
+    SystemDefinition,
 )
+from nomad_simulations.schema_packages.particle_state import AtomState
 from nomad_simulations.schema_packages.utils import get_sibling_section, log
 
 from . import logger
@@ -72,47 +72,47 @@ def test_log(func, logger_kwarg, logger_name, log_output):
 
 
 def test_get_sibling_section_result_idempotent_and_no_mutation():
-    parent = Configuration()
-    c0 = AlternativeRepresentation(name='original')
-    c1 = AlternativeRepresentation(name='primitive')
-    parent.representations.extend([c0, c1])
+    parent = SystemDefinition()
+    c0 = AtomState(chemical_symbol='H')
+    c1 = AtomState(chemical_symbol='O')
+    parent.particle_states.extend([c0, c1])
     s = Symmetry()
-    parent.parsed_symmetry = s
+    parent.representative_symmetry = s
 
     # First call
-    got0 = get_sibling_section(s, 'representations', logger, index_sibling=0)
-    got1 = get_sibling_section(s, 'representations', logger, index_sibling=1)
+    got0 = get_sibling_section(s, 'particle_states', logger, index_sibling=0)
+    got1 = get_sibling_section(s, 'particle_states', logger, index_sibling=1)
 
     assert got0 is c0
     assert got1 is c1
 
     # Second call (idempotent return values; we purposefully do NOT assert on logs)
-    got0_bis = get_sibling_section(s, 'representations', logger, index_sibling=0)
-    got1_bis = get_sibling_section(s, 'representations', logger, index_sibling=1)
+    got0_bis = get_sibling_section(s, 'particle_states', logger, index_sibling=0)
+    got1_bis = get_sibling_section(s, 'particle_states', logger, index_sibling=1)
 
     assert got0_bis is c0
     assert got1_bis is c1
 
     # Structure was not mutated by calls
-    assert parent.representations == [c0, c1]
-    assert parent.parsed_symmetry == s
+    assert parent.particle_states == [c0, c1]
+    assert parent.representative_symmetry == s
 
 
 @pytest.mark.parametrize(
     'sibling_section_name, index_sibling, expected',
     [
         pytest.param('', 0, None, id='empty-name'),
-        pytest.param('representations', 5, None, id='index-out-of-bounds'),
+        pytest.param('particle_states', 5, None, id='index-out-of-bounds'),
     ],
 )
 def test_get_sibling_section_edge_cases_stable(
     sibling_section_name, index_sibling, expected
 ):
-    parent = Configuration()
-    representation = AlternativeRepresentation(name='original')
+    parent = SystemDefinition()
+    particle_state = AtomState(chemical_symbol='H')
     symm = Symmetry()
-    parent.representations.append(representation)
-    parent.parsed_symmetry = symm
+    parent.particle_states.append(particle_state)
+    parent.representative_symmetry = symm
 
     # Call twice; both should yield the same (None here)
     out1 = get_sibling_section(
@@ -126,80 +126,80 @@ def test_get_sibling_section_edge_cases_stable(
     assert out2 is expected
 
     # No mutation of structure
-    assert parent.representations == [representation]
-    assert parent.parsed_symmetry == symm
+    assert parent.particle_states == [particle_state]
+    assert parent.representative_symmetry == symm
 
 
 def test_get_sibling_section_uses_cache():
     """Test that get_sibling_section caches results to avoid repeated XPath lookups."""
-    parent = Configuration()
-    c0 = AlternativeRepresentation(name='original')
-    c1 = AlternativeRepresentation(name='primitive')
-    parent.representations.extend([c0, c1])
+    parent = SystemDefinition()
+    c0 = AtomState(chemical_symbol='H')
+    c1 = AtomState(chemical_symbol='O')
+    parent.particle_states.extend([c0, c1])
     s = Symmetry()
-    parent.parsed_symmetry = s
+    parent.representative_symmetry = s
 
     # Verify cache is initially empty
-    assert '_sibling_representations_0' not in s.m_cache
-    assert '_sibling_representations_1' not in s.m_cache
+    assert '_sibling_particle_states_0' not in s.m_cache
+    assert '_sibling_particle_states_1' not in s.m_cache
 
     # First call - should populate cache
-    got0 = get_sibling_section(s, 'representations', logger, index_sibling=0)
+    got0 = get_sibling_section(s, 'particle_states', logger, index_sibling=0)
     assert got0 is c0
-    assert '_sibling_representations_0' in s.m_cache
-    assert s.m_cache['_sibling_representations_0'] is c0
+    assert '_sibling_particle_states_0' in s.m_cache
+    assert s.m_cache['_sibling_particle_states_0'] is c0
 
     # Second call - should use cache
-    got0_cached = get_sibling_section(s, 'representations', logger, index_sibling=0)
+    got0_cached = get_sibling_section(s, 'particle_states', logger, index_sibling=0)
     assert got0_cached is c0
-    assert got0_cached is s.m_cache['_sibling_representations_0']
+    assert got0_cached is s.m_cache['_sibling_particle_states_0']
 
     # Different index - should create separate cache entry
-    got1 = get_sibling_section(s, 'representations', logger, index_sibling=1)
+    got1 = get_sibling_section(s, 'particle_states', logger, index_sibling=1)
     assert got1 is c1
-    assert '_sibling_representations_1' in s.m_cache
-    assert s.m_cache['_sibling_representations_1'] is c1
+    assert '_sibling_particle_states_1' in s.m_cache
+    assert s.m_cache['_sibling_particle_states_1'] is c1
 
 
 def test_get_sibling_section_caches_none_results():
     """Test that None results (failed lookups) are also cached to avoid repeated failures."""
-    parent = Configuration()
-    representation = AlternativeRepresentation(name='original')
-    parent.representations.append(representation)
+    parent = SystemDefinition()
+    particle_state = AtomState(chemical_symbol='H')
+    parent.particle_states.append(particle_state)
     s = Symmetry()
-    parent.parsed_symmetry = s
+    parent.representative_symmetry = s
 
     # Out of bounds lookup - should cache None
-    cache_key = '_sibling_representations_5'
+    cache_key = '_sibling_particle_states_5'
     assert cache_key not in s.m_cache
 
-    result1 = get_sibling_section(s, 'representations', logger, index_sibling=5)
+    result1 = get_sibling_section(s, 'particle_states', logger, index_sibling=5)
     assert result1 is None
     assert cache_key in s.m_cache
     assert s.m_cache[cache_key] is None
 
     # Second call - should return cached None
-    result2 = get_sibling_section(s, 'representations', logger, index_sibling=5)
+    result2 = get_sibling_section(s, 'particle_states', logger, index_sibling=5)
     assert result2 is None
     assert result2 is s.m_cache[cache_key]
 
 
 def test_get_sibling_section_cache_key_uniqueness():
     """Test that cache keys are unique per sibling name and index."""
-    parent = Configuration()
-    rep = AlternativeRepresentation(name='rep')
-    parent.representations.append(rep)
+    parent = SystemDefinition()
+    particle_state = AtomState(chemical_symbol='H')
+    parent.particle_states.append(particle_state)
     s = Symmetry()
-    parent.parsed_symmetry = s
+    parent.representative_symmetry = s
 
     # Cache different siblings
-    get_sibling_section(s, 'representations', logger, index_sibling=0)
+    get_sibling_section(s, 'particle_states', logger, index_sibling=0)
     get_sibling_section(s, 'cell', logger, index_sibling=0)
 
     # Should have separate cache entries
-    assert '_sibling_representations_0' in s.m_cache
+    assert '_sibling_particle_states_0' in s.m_cache
     assert '_sibling_cell_0' in s.m_cache
-    assert s.m_cache['_sibling_representations_0'] is not None
+    assert s.m_cache['_sibling_particle_states_0'] is not None
     # cell might be None but key should exist
 
 

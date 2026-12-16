@@ -1,6 +1,5 @@
 import os
 from collections.abc import Generator
-from typing import Any
 
 import numpy as np
 import pytest
@@ -15,7 +14,6 @@ from structlog.testing import LogCapture
 from nomad_simulations.schema_packages.general import Simulation
 from nomad_simulations.schema_packages.model_method import ModelMethod
 from nomad_simulations.schema_packages.model_system import (
-    AlternativeRepresentation,
     Configuration,
     ModelSystem,
     SystemDefinition,
@@ -81,7 +79,6 @@ def generate_model_system(
     chemical_symbols: list[str] | None = None,
     orbitals_symbols: list[list[str]] | None = None,
     pbc: list[bool] | None = None,
-    representation_name: str | None = None,
 ) -> ModelSystem | None:
     """
     Generate a `ModelSystem` container with one `SystemDefinition` and one `Configuration`,
@@ -89,9 +86,7 @@ def generate_model_system(
     definition and the container, as a parser states them.
 
     The particle states, `type` and `pbc` go on the system definition; `positions` and
-    `lattice_vectors` on the configuration. `representation_name` adds an
-    `AlternativeRepresentation` of that name with the same cell to the configuration,
-    standing in for a cell that normalization derives. Values are only set when given.
+    `lattice_vectors` on the configuration. Values are only set when given.
     """
     if (
         chemical_symbols is not None
@@ -111,17 +106,6 @@ def generate_model_system(
         configuration.positions = np.array(positions) * ureg.angstrom
     if lattice_vectors is not None:
         configuration.lattice_vectors = np.array(lattice_vectors) * ureg.angstrom
-    if representation_name is not None:
-        representation_kwargs: dict[str, Any] = {'name': representation_name}
-        if lattice_vectors is not None:
-            representation_kwargs['lattice_vectors'] = (
-                np.array(lattice_vectors) * ureg.angstrom
-            )
-        if pbc is not None:
-            representation_kwargs['periodic_boundary_conditions'] = pbc
-        configuration.representations.append(
-            AlternativeRepresentation(**representation_kwargs)
-        )
 
     model_system = ModelSystem(
         system_definitions=[definition],
@@ -191,7 +175,9 @@ def generate_simulation_electronic_dos(
         orbitals_symbols=[['s'], ['px', 'py']],
         pbc=[False, False, False],
     )
-    outputs = Outputs(model_system_ref=model_system.representative_configuration)
+    outputs = Outputs(
+        model_system_ref=model_system.representative_configuration
+    )  # simulates the reference a parser sets
     simulation = generate_simulation(model_system=model_system, outputs=[outputs])
 
     outputs.normalize(EntryArchive(), logger)
@@ -286,7 +272,6 @@ def generate_k_space_simulation(
     grid=[6, 6, 6],
 ) -> Simulation:
     model_system = generate_model_system(
-        representation_name='primitive',
         system_type=system_type,
         positions=positions,
         lattice_vectors=lattice_vectors,

@@ -10,7 +10,6 @@ from nomad.units import ureg
 
 from nomad_simulations.schema_packages.general import Simulation
 from nomad_simulations.schema_packages.model_system import (
-    AlternativeRepresentation,
     ChemicalFormula,
     Configuration,
     GlobalCrystalSymmetry,
@@ -108,25 +107,7 @@ class TestModelSystem:
       - sub-system logic (branch_depth, composition_formula, etc.)
     """
 
-    @pytest.mark.parametrize(
-        'representation_index, expected_cell, expected_scaled_positions',
-        [
-            (
-                None,
-                [[4, 0, 0], [0, 8, 0], [0, 0, 4]],
-                [[0.375, 0.25, 0.25], [0.125, 0.25, 0.75]],
-            ),
-            (
-                1,
-                [[2, 0, 0], [1, 4, 0], [0, 0, 4]],
-                [[0.5, 0.5, 0.25], [0, 0.5, 0.75]],
-            ),
-        ],
-        ids=['original-cell', 'second-representation'],
-    )
-    def test_to_structure_tuple(
-        self, representation_index, expected_cell, expected_scaled_positions
-    ):
+    def test_to_structure_tuple(self):
         definition = SystemDefinition(
             particle_states=[
                 AtomState(chemical_symbol='Cl'),
@@ -137,23 +118,16 @@ class TestModelSystem:
             system_definition=definition,
             positions=np.array([[1.5, 2, 1], [0.5, 2, 3]]) * ureg.angstrom,
             lattice_vectors=np.diag([4, 8, 4]) * ureg.angstrom,
-            representations=[
-                AlternativeRepresentation(lattice_vectors=np.eye(3) * ureg.angstrom),
-                AlternativeRepresentation(
-                    lattice_vectors=np.array([[2, 0, 0], [1, 4, 0], [0, 0, 4]])
-                    * ureg.angstrom
-                ),
-            ],
         )
 
-        structure = system.to_structure_tuple(
-            representation_index=representation_index, logger=logger
-        )
+        structure = system.to_structure_tuple(logger=logger)
 
         assert structure is not None
         cell, scaled_positions, atomic_numbers = structure
-        np.testing.assert_allclose(cell, expected_cell)
-        np.testing.assert_allclose(scaled_positions, expected_scaled_positions)
+        np.testing.assert_allclose(cell, [[4, 0, 0], [0, 8, 0], [0, 0, 4]])
+        np.testing.assert_allclose(
+            scaled_positions, [[0.375, 0.25, 0.25], [0.125, 0.25, 0.75]]
+        )
         assert atomic_numbers == [17, 11]
 
     @pytest.mark.parametrize(
@@ -167,14 +141,6 @@ class TestModelSystem:
                 4,
                 [True, True, True],
                 id='symbols',
-            ),
-            pytest.param(
-                {},
-                {'representation_index': 1},
-                [11],
-                5,
-                [True, True, False],
-                id='representation-index',
             ),
             pytest.param(
                 {'lattice_vectors': None},
@@ -263,14 +229,6 @@ class TestModelSystem:
                     if key not in definition_fields
                 },
             },
-            representations=[
-                AlternativeRepresentation(lattice_vectors=np.eye(3) * ureg.angstrom),
-                AlternativeRepresentation(
-                    lattice_vectors=np.eye(3) * 0.5 * ureg.nanometer,
-                    periodic_boundary_conditions=[True, True, False],
-                    positions=np.zeros((1, 3)) * ureg.angstrom,
-                ),
-            ],
         )
 
         result = system.extract_cartesian_structure(**options, logger=logger)
@@ -292,7 +250,6 @@ class TestModelSystem:
         """
         Verify that a ModelSystem with positions, lattice vectors, and valid AtomState
         entries produces a valid ASE Atoms object with correct cell and symbols.
-        Tests both original data and representation data.
         """
         definition = SystemDefinition()
         sys = Configuration(system_definition=definition)
@@ -301,34 +258,17 @@ class TestModelSystem:
         sys.lattice_vectors = np.eye(3) * 4.0 * ureg.angstrom
         definition.periodic_boundary_conditions = [True, True, True]
 
-        # Add a representation
-        rep = AlternativeRepresentation(
-            lattice_vectors=np.eye(3) * 5.0 * ureg.angstrom,
-            periodic_boundary_conditions=[True, True, False],
-            name='modified',
-        )
-        sys.representations.append(rep)
-
         # Add AtomState entries for 2 atoms
         a1 = AtomState(chemical_symbol='Na')
         a2 = AtomState(chemical_symbol='Cl')
         definition.particle_states.extend([a1, a2])
 
-        # Test using original data (representation_index=None)
-        ase_atoms_orig = sys.to_ase_atoms(representation_index=None, logger=logger)
+        ase_atoms_orig = sys.to_ase_atoms(logger=logger)
         assert ase_atoms_orig is not None
         assert len(ase_atoms_orig) == 2
         assert np.allclose(ase_atoms_orig.get_cell(), np.eye(3) * 4.0)
         assert ase_atoms_orig.get_pbc().tolist() == [True, True, True]
         assert ase_atoms_orig.get_chemical_symbols() == ['Na', 'Cl']
-
-        # Test using representation data (representation_index=0)
-        ase_atoms_rep = sys.to_ase_atoms(representation_index=0, logger=logger)
-        assert ase_atoms_rep is not None
-        assert len(ase_atoms_rep) == 2
-        assert np.allclose(ase_atoms_rep.get_cell(), np.eye(3) * 5.0)
-        assert ase_atoms_rep.get_pbc().tolist() == [True, True, False]
-        assert ase_atoms_rep.get_chemical_symbols() == ['Na', 'Cl']
 
     def test_to_ase_atoms_blocks_non_element_symbols(self):
         """
@@ -343,7 +283,7 @@ class TestModelSystem:
         ms.lattice_vectors = np.eye(3) * ureg.angstrom
         definition.periodic_boundary_conditions = [False, False, False]
 
-        assert ms.to_ase_atoms(representation_index=None, logger=logger) is None
+        assert ms.to_ase_atoms(logger=logger) is None
 
     def test_from_ase_atoms(self):
         """
@@ -557,15 +497,12 @@ class TestModelSystem:
         definition = SystemDefinition()
         sys = Configuration(system_definition=definition)
         sys.positions = positions * ureg.angstrom
-        c = AlternativeRepresentation(
-            lattice_vectors=np.eye(3) * 3.0 * ureg.angstrom,
-            periodic_boundary_conditions=pbc,
-        )
-        sys.representations.append(c)
+        sys.lattice_vectors = np.eye(3) * 3.0 * ureg.angstrom
+        definition.periodic_boundary_conditions = pbc
         # Add enough AtomState entries to match len(positions)
         for _ in range(len(positions)):
             definition.particle_states.append(AtomState(chemical_symbol='H'))
-        ase_atoms = sys.to_ase_atoms(representation_index=0, logger=logger)
+        ase_atoms = sys.to_ase_atoms(logger=logger)
         stype, dim = definition.resolve_system_type_and_dimensionality(
             ase_atoms, logger=logger
         )
@@ -745,7 +682,6 @@ class TestModelSystem:
             )
         system = ModelSystem.from_ase_atoms(atoms, logger=logger)
         definition = system.system_definitions[0]
-        configuration = system.configurations[0]
         simulation = Simulation(model_system=system)
         archive = EntryArchive(data=simulation)
 
@@ -759,7 +695,6 @@ class TestModelSystem:
             definition.representative_symmetry.space_group_number
             == expected_space_group
         )
-        assert len(configuration.representations) == 2
         assert definition.chemical_formula.hill == expected_formula
 
     @pytest.mark.parametrize(
@@ -843,14 +778,12 @@ class TestModelSystem:
         assert warned is should_warn, f'Unexpected warning state for {description}'
 
     @pytest.mark.parametrize(
-        'modify_links, expected_type, expected_space_group_symbol, '
-        'expected_representation_names, expected_warnings',
+        'modify_links, expected_type, expected_space_group_symbol, expected_warnings',
         [
             pytest.param(
                 _keep_links,
                 'bulk',
                 'Fd-3m',
-                ['primitive', 'conventional'],
                 [],
                 id='all-links-stated',
             ),
@@ -859,14 +792,12 @@ class TestModelSystem:
                 None,
                 None,
                 [],
-                [],
                 id='representative-without-system-definition',
             ),
             pytest.param(
                 _point_to_other_container,
                 None,
                 None,
-                [],
                 ['outside its ModelSystem'],
                 id='representative-in-other-container',
             ),
@@ -874,7 +805,6 @@ class TestModelSystem:
                 _add_third_position,
                 None,
                 None,
-                [],
                 [
                     'Configurations whose number of positions differs from the '
                     'particle count of their system definition.',
@@ -886,7 +816,6 @@ class TestModelSystem:
                 None,
                 None,
                 [],
-                [],
                 id='no-representative',
             ),
         ],
@@ -897,7 +826,6 @@ class TestModelSystem:
         modify_links,
         expected_type,
         expected_space_group_symbol,
-        expected_representation_names,
         expected_warnings,
     ):
         """
@@ -909,7 +837,6 @@ class TestModelSystem:
         simulation = Simulation(model_system=model_system)
         archive = EntryArchive(data=simulation)
         definition = model_system.system_definitions[0]
-        configuration = model_system.configurations[0]
         modify_links(model_system)
 
         with caplog.at_level(logging.WARNING):
@@ -920,9 +847,6 @@ class TestModelSystem:
             getattr(definition.representative_symmetry, 'space_group_symbol', None)
             == expected_space_group_symbol
         )
-        assert [
-            rep.name for rep in configuration.representations
-        ] == expected_representation_names
         warnings = [
             rec.message for rec in caplog.records if rec.levelno == logging.WARNING
         ]

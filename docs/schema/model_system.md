@@ -17,7 +17,6 @@ classDiagram
     class Representation
     class SystemDefinition
     Representation <|-- AlternativeRepresentation
-    Configuration *-- AlternativeRepresentation : representations
     ModelSystem *-- Configuration : configurations
     ModelSystem *-- SystemDefinition : system_definitions
     SystemDefinition *-- ElectronicState : electronic_state

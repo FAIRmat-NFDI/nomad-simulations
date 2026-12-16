@@ -22,25 +22,20 @@ from .conftest import generate_k_line_path, generate_k_space_simulation
 from .data_kpoint_structures import KPOINT_STRUCTURES
 
 
-def make_kpoint_model_system(
-    atoms, bravais_lattice=None, representation_names=('primitive',)
-):
+def make_kpoint_model_system(atoms, bravais_lattice=None):
     """
     SimpleNamespace stand-in for a normalized `ModelSystem`, exposing only what
     `resolve_high_symmetry_points` consumes: the representative configuration and
-    its system definition. `to_structure_tuple` asserts it is queried with the index
-    of the `primitive` representation, and returns the `(cell, scaled_positions,
+    its system definition. `to_structure_tuple` returns the `(cell, scaled_positions,
     numbers)` tuple derived from the given ASE atoms.
     """
-    prim_index = representation_names.index('primitive')
     structure = (
         atoms.get_cell().tolist(),
         atoms.get_scaled_positions().tolist(),
         atoms.get_atomic_numbers().tolist(),
     )
 
-    def to_structure_tuple(representation_index, *, logger):
-        assert representation_index == prim_index
+    def to_structure_tuple(*, logger):
         return structure
 
     definition = SimpleNamespace(
@@ -52,7 +47,6 @@ def make_kpoint_model_system(
     )
     configuration = SimpleNamespace(
         system_definition=definition,
-        representations=[SimpleNamespace(name=name) for name in representation_names],
         to_structure_tuple=to_structure_tuple,
     )
     return SimpleNamespace(representative_configuration=configuration)
@@ -224,7 +218,6 @@ class TestKSpaceFunctionalities:
         elif model_systems_input == 'empty':
             model_system = ModelSystem()
         elif model_systems_input == 'non_representative':
-            # Carries the `primitive` representation, so only the unset link fails
             model_system = generate_k_space_simulation(
                 pbc=[True, True, True]
             ).model_system
@@ -544,11 +537,7 @@ class TestKSpaceFunctionalities:
             pbc=True,
         )
 
-        # `primitive` deliberately not first: locks in that the resolver queries
-        # the representation it searched for, not index 0.
-        model_system = make_kpoint_model_system(
-            atoms, representation_names=('original', 'primitive')
-        )
+        model_system = make_kpoint_model_system(atoms)
 
         high_symmetry_points = KSpaceFunctionalities().resolve_high_symmetry_points(
             model_system=model_system, logger=logger
