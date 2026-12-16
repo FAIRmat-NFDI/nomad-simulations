@@ -39,7 +39,14 @@ from nomad.config import config
 from nomad.datamodel.context import Context
 from nomad.datamodel.data import ArchiveSection
 from nomad.datamodel.metainfo.basesections.v2 import System
-from nomad.metainfo import MEnum, Quantity, Reference, SectionProxy, SubSection
+from nomad.metainfo import (
+    MEnum,
+    MetainfoReferenceError,
+    Quantity,
+    Reference,
+    SectionProxy,
+    SubSection,
+)
 from nomad.metainfo.metainfo import Section
 from nomad.units import ureg
 
@@ -2232,7 +2239,8 @@ class ModelSystem(ArchiveSection):
           system definition, every root system definition with configurations and the
           container have a representative configuration, a definition's representative
           is one of its own configurations, a configuration's system definition is a root
-          definition, and no link points outside this container.
+          definition, no link points outside this container, and every link can be
+          resolved.
           Each kind of damage is logged once as an error, and a damaged link is not used.
         - Check the consistency of each configuration with its system definition:
           the number of positions against the number of particles (an error), and
@@ -2276,7 +2284,17 @@ class ModelSystem(ArchiveSection):
 
         # The parser states the links; normalization only checks them. Link targets
         # read back from a stored archive are proxies, so they are compared through
-        # `m_resolved()`, the section they were resolved to.
+        # `m_resolved()`, the section they were resolved to; a proxy that cannot be
+        # resolved gives None.
+        def resolved(target):
+            if target is None:
+                return None
+            try:
+                return target.m_resolved()
+            except MetainfoReferenceError:
+                return None
+
+        unresolvable: list[str] = []
         definition_ids = {id(definition) for definition in self.system_definitions}
         configuration_ids = {id(config) for config in self.configurations}
         outside: list[str] = []
@@ -2288,7 +2306,10 @@ class ModelSystem(ArchiveSection):
             if definition is None:
                 without_definition.append(index)
                 continue
-            definition = definition.m_resolved()
+            definition = resolved(definition)
+            if definition is None:
+                unresolvable.append(f'configurations[{index}].system_definition')
+                continue
             if id(definition) not in definition_ids:
                 outside.append(f'configurations[{index}].system_definition')
                 continue
@@ -2318,30 +2339,33 @@ class ModelSystem(ArchiveSection):
             representative = definition.representative_configuration
             if representative is None:
                 if any(
-                    config.system_definition is not None
-                    and config.system_definition.m_resolved() is definition
+                    resolved(config.system_definition) is definition
                     for config in self.configurations
                 ):
                     without_representative.append(index)
                 continue
-            representative = representative.m_resolved()
+            representative = resolved(representative)
+            if representative is None:
+                unresolvable.append(
+                    f'system_definitions[{index}].representative_configuration'
+                )
+                continue
             if id(representative) not in configuration_ids:
                 outside.append(
                     f'system_definitions[{index}].representative_configuration'
                 )
                 continue
-            linked = representative.system_definition
-            if linked is None or linked.m_resolved() is not definition:
+            if resolved(representative.system_definition) is not definition:
                 foreign_representative.append(index)
                 continue
             if id(representative) not in damaged_ids:
                 intact.append((definition, representative))
 
         if self.representative_configuration is not None:
-            if (
-                id(self.representative_configuration.m_resolved())
-                not in configuration_ids
-            ):
+            container_representative = resolved(self.representative_configuration)
+            if container_representative is None:
+                unresolvable.append('representative_configuration')
+            elif id(container_representative) not in configuration_ids:
                 outside.append('representative_configuration')
         elif self.configurations:
             logger.error(
@@ -2363,6 +2387,8 @@ class ModelSystem(ArchiveSection):
                 'System definitions whose representative_configuration belongs to another system definition.',
                 system_definitions=foreign_representative,
             )
+        if unresolvable:
+            logger.error('Links that cannot be resolved.', links=unresolvable)
         if outside:
             logger.error(
                 'Links pointing outside the configurations and root system definitions of this ModelSystem.',

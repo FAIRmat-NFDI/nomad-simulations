@@ -236,6 +236,20 @@ def _represent_d0_by_c3_read_back(sections: dict) -> dict:
     return _read_back(_represent_d0_by_c3(sections))
 
 
+def _define_c4_by_missing_definition_read_back(sections: dict) -> dict:
+    """Read back an archive whose `c4` points to a system definition that does not exist."""
+    archive = EntryArchive(data=Simulation(model_system=sections['ms'])).m_to_dict()
+    archive['data']['model_system']['configurations'][4]['system_definition'] = (
+        '#/data/model_system/system_definitions/7'
+    )
+    model_system = EntryArchive.m_from_dict(archive).data.model_system
+    return {
+        'ms': model_system,
+        'd0': model_system.system_definitions[0],
+        'd1': model_system.system_definitions[1],
+    }
+
+
 def _empty_container(sections: dict) -> dict:
     return {'ms': ModelSystem()}
 
@@ -952,6 +966,19 @@ class TestModelSystem:
                 (None, 'bulk'),
                 (None, 'Fm-3m'),
                 id='representative-of-another-definition-read-back',
+            ),
+            pytest.param(
+                _define_c4_by_missing_definition_read_back,
+                [
+                    (
+                        'ERROR',
+                        'Links that cannot be resolved.',
+                        {'links': ['configurations[4].system_definition']},
+                    )
+                ],
+                ('bulk', 'bulk'),
+                ('Fd-3m', 'Fm-3m'),
+                id='dangling-read-back',
             ),
             pytest.param(
                 _unset_c2_definition,
