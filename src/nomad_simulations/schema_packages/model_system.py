@@ -2224,15 +2224,21 @@ class ModelSystem(ArchiveSection):
         """
         Tasks executed:
 
-        - Warn about and unset the link indices (`system_definition_index`,
+        - Unset the link indices (`system_definition_index`,
           `representative_configuration_index`) the parser left unresolved; the
-          references are left as stated, so they stay unset unless set directly.
+          references are left as stated.
+        - Check the integrity of the links the parser states: every configuration has a
+          system definition, every root system definition with configurations and the
+          container have a representative configuration, a definition's representative
+          is one of its own configurations, and no link points outside this container.
+          Each kind of damage is logged once as an error, and a damaged link is not used.
         - Check the consistency of each configuration with its system definition:
-          the number of positions against the number of particles, and periodic boundary
-          conditions against the presence of lattice vectors.
-        - For each atomic system definition, derive `type`, `dimensionality` and
-          `representative_symmetry` from its representative configuration, and add the
-          local symmetry to that configuration.
+          the number of positions against the number of particles (an error), and
+          periodic boundary conditions against the presence of lattice vectors (a
+          warning).
+        - For each atomic system definition with an intact representative
+          configuration, derive `type`, `dimensionality` and `representative_symmetry`
+          from it, and add the local symmetry to that configuration.
 
         Both lists are normalized before this container, so the representative
         configurations are final here, and every write stays within this container.
@@ -2261,16 +2267,25 @@ class ModelSystem(ArchiveSection):
                 )
                 section.representative_configuration_index = None
         if unresolved:
-            logger.warning(
+            logger.error(
                 'Link indices still set at normalization were unset; their references are left as stated.',
                 indices=sorted(unresolved),
             )
 
+        # The parser states the links; normalization only checks them.
+        definition_ids = {id(definition) for definition in self.system_definitions}
+        configuration_ids = {id(config) for config in self.configurations}
+        outside: list[str] = []
+        without_definition: list[int] = []
         count_mismatch: list[int] = []
         missing_cell: list[int] = []
         for index, config_section in enumerate(self.configurations):
             definition = config_section.system_definition
             if definition is None:
+                without_definition.append(index)
+                continue
+            if id(definition) not in definition_ids:
+                outside.append(f'configurations[{index}].system_definition')
                 continue
             n_particles = definition.n_particles or len(definition.particle_states)
             if (
@@ -2288,8 +2303,59 @@ class ModelSystem(ArchiveSection):
                 ):
                     missing_cell.append(index)
 
+        without_representative: list[int] = []
+        foreign_representative: list[int] = []
+        intact: list[tuple[SystemDefinition, Configuration]] = []
+        damaged_ids = {
+            id(self.configurations[index]) for index in count_mismatch + missing_cell
+        }
+        for index, definition in enumerate(self.system_definitions):
+            representative = definition.representative_configuration
+            if representative is None:
+                if any(
+                    config.system_definition is definition
+                    for config in self.configurations
+                ):
+                    without_representative.append(index)
+                continue
+            if id(representative) not in configuration_ids:
+                outside.append(
+                    f'system_definitions[{index}].representative_configuration'
+                )
+                continue
+            if representative.system_definition is not definition:
+                foreign_representative.append(index)
+                continue
+            if id(representative) not in damaged_ids:
+                intact.append((definition, representative))
+
+        if self.representative_configuration is not None:
+            if id(self.representative_configuration) not in configuration_ids:
+                outside.append('representative_configuration')
+        elif self.configurations:
+            logger.error(
+                'ModelSystem with configurations but no representative_configuration.'
+            )
+
+        if without_definition:
+            logger.error(
+                'Configurations without a system_definition.',
+                configurations=without_definition,
+            )
+        if without_representative:
+            logger.error(
+                'System definitions with configurations but no representative_configuration.',
+                system_definitions=without_representative,
+            )
+        if foreign_representative:
+            logger.error(
+                'System definitions whose representative_configuration belongs to another system definition.',
+                system_definitions=foreign_representative,
+            )
+        if outside:
+            logger.error('Links pointing outside this ModelSystem.', links=outside)
         if count_mismatch:
-            logger.warning(
+            logger.error(
                 'Configurations whose number of positions differs from the particle count of their system definition.',
                 configurations=count_mismatch,
             )
@@ -2299,16 +2365,9 @@ class ModelSystem(ArchiveSection):
                 configurations=missing_cell,
             )
 
-        for definition in self.system_definitions:
-            representative = definition.representative_configuration
-            if representative is None or not definition.is_atomic():
-                continue
-            if representative.m_parent is not self:
-                logger.warning(
-                    'SystemDefinition.representative_configuration is outside its ModelSystem → skipped.'
-                )
-                continue
-            self.normalize_representative(definition, representative, logger)
+        for definition, representative in intact:
+            if definition.is_atomic():
+                self.normalize_representative(definition, representative, logger)
 
     def normalize_representative(
         self,
