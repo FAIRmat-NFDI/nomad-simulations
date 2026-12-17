@@ -183,27 +183,6 @@ def test_archive_to_universe_charges_zero_fallback():
     assert np.allclose(universe.atoms.charges, 0.0)
 
 
-def test_archive_to_universe_topology_not_at_index_0():
-    """Topology is found by particle_states search even when not at system_definitions[0]."""
-    archive = _build_minimal_archive(
-        n_atoms=3, with_ff_masses=False, with_ff_charges=False
-    )
-    # Prepend a bare system definition (no particle_states) so topology is at index 1.
-    # Metainfo lists only support append, so rebuild the list.
-    bare_definition = SystemDefinition()
-    model_system = archive.data.model_system
-    original = list(model_system.system_definitions)
-    model_system.system_definitions = []
-    for definition in [bare_definition] + original:
-        model_system.system_definitions.append(definition)
-
-    universe = archive_to_universe(archive)
-    if universe is None:
-        pytest.skip('archive_to_universe returned None — topology too minimal for MDA')
-
-    assert universe.atoms.n_atoms == 3
-
-
 def test_archive_to_universe_base_model_method_no_attribute_error():
     """
     Base ModelMethod as sec_method must not raise AttributeError in archive_to_universe.
@@ -271,6 +250,98 @@ def _build_hierarchy_archive(n_atoms, molecules):
         model_method=[ModelMethod()],
     )
     return archive
+
+
+@pytest.fixture
+def two_definition_archive():
+    archive = _build_hierarchy_archive(4, [([0, 2], None), ([1, 3], None)])
+    model_system = archive.data.model_system
+    linked_definition = model_system.system_definitions[0]
+    linked_definition.particle_states = [
+        AtomState(chemical_symbol=symbol, label=symbol)
+        for symbol in ['O', 'H', 'O', 'H']
+    ]
+    linked_definition.bond_list = [[0, 2], [1, 3]]
+    first_definition = SystemDefinition(
+        n_particles=4,
+        particle_states=[AtomState(chemical_symbol='N', label='N') for _ in range(4)],
+        bond_list=[[0, 1], [2, 3]],
+        sub_systems=[
+            SystemDefinition(
+                name='other_group',
+                particle_indices=[0, 1, 2, 3],
+                sub_systems=[
+                    SystemDefinition(name='other_0', particle_indices=[0, 1]),
+                    SystemDefinition(name='other_1', particle_indices=[2, 3]),
+                ],
+            )
+        ],
+    )
+    model_system.system_definitions = [first_definition, linked_definition]
+    model_system.configurations.append(
+        Configuration(
+            system_definition=linked_definition,
+            positions=np.ones((4, 3)) * ureg.angstrom,
+        )
+    )
+    return archive
+
+
+@pytest.mark.parametrize('round_trip', [False, True])
+def test_archive_to_universe_uses_frame_linked_definition(
+    two_definition_archive, round_trip
+):
+    archive = two_definition_archive
+    if round_trip:
+        archive = EntryArchive.m_from_dict(archive.m_to_dict())
+    before = archive.m_to_dict()
+
+    universe = archive_to_universe(archive)
+
+    assert universe is not None
+    assert universe.trajectory.n_frames == 2
+    assert universe.atoms.names.tolist() == ['O', 'H', 'O', 'H']
+    assert universe.atoms.molnums.tolist() == [0, 1, 0, 1]
+    np.testing.assert_array_equal(universe.bonds.indices, [[0, 2], [1, 3]])
+    assert archive.m_to_dict() == before
+
+
+def test_archive_to_universe_rejects_mixed_definitions(two_definition_archive, caplog):
+    model_system = two_definition_archive.data.model_system
+    first_definition = model_system.system_definitions[0]
+    model_system.configurations[0].system_definition = first_definition
+    model_system.representative_configuration = model_system.configurations[0]
+    before = two_definition_archive.m_to_dict()
+
+    assert archive_to_universe(two_definition_archive) is None
+    assert 'different system definitions' in caplog.text.lower()
+    assert two_definition_archive.m_to_dict() == before
+
+
+@pytest.mark.parametrize(
+    ('link', 'message'),
+    [
+        ('missing', 'no linked system definition'),
+        ('dangling', 'cannot resolve the system definition'),
+        ('subsystem', 'does not link to a root definition'),
+    ],
+)
+def test_archive_to_universe_rejects_invalid_definition_links(
+    two_definition_archive, caplog, link, message
+):
+    model_system = two_definition_archive.data.model_system
+    frame = model_system.configurations[0]
+    if link == 'missing':
+        frame.system_definition = None
+    elif link == 'dangling':
+        frame.system_definition = '/data/model_system/system_definitions/99'
+    else:
+        frame.system_definition = model_system.system_definitions[1].sub_systems[0]
+    before = two_definition_archive.m_to_dict()
+
+    assert archive_to_universe(two_definition_archive) is None
+    assert message in caplog.text.lower()
+    assert two_definition_archive.m_to_dict() == before
 
 
 def test_archive_to_universe_interleaved_molecules_keep_particle_membership():

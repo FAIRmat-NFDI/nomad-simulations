@@ -1,7 +1,15 @@
 import numpy as np
 import pytest
+from nomad.units import ureg
 
-from nomad_simulations.schema_packages.outputs import Outputs
+from nomad_simulations.schema_packages.model_system import (
+    Configuration,
+    ModelSystem,
+    SystemDefinition,
+)
+from nomad_simulations.schema_packages.outputs import Outputs, TrajectoryOutputs
+from nomad_simulations.schema_packages.particle_state import AtomState
+from nomad_simulations.schema_packages.properties.structure import RadiusOfGyration
 from nomad_simulations.schema_packages.workflow.molecular_dynamics import (
     BarostatParameters,
     FreeEnergyCalculationParameters,
@@ -12,6 +20,7 @@ from nomad_simulations.schema_packages.workflow.molecular_dynamics import (
     ShearParameters,
     ThermostatParameters,
 )
+from nomad_simulations.schema_packages.workflow.trajectory import RadiiOfGyration
 
 
 @pytest.fixture
@@ -332,3 +341,99 @@ class TestMolecularDynamics:
         assert initial_rdf_count == final_rdf_count, (
             f'RDFs were duplicated: initial={initial_rdf_count}, final={final_rdf_count}'
         )
+
+
+@pytest.fixture
+def polymer_trajectory(archive):
+    def polymer_definition(name, partner):
+        pair = [0, partner]
+        solvent = [3 - partner]
+        monomer = SystemDefinition(name='monomer', particle_indices=pair)
+        monomer_group = SystemDefinition(
+            branch_label='monomer_group',
+            particle_indices=pair,
+            sub_systems=[monomer],
+        )
+        polymer = SystemDefinition(
+            name=name, particle_indices=pair, sub_systems=[monomer_group]
+        )
+        return SystemDefinition(
+            n_particles=3,
+            particle_states=[
+                AtomState(label='C', chemical_symbol='C') for _ in range(3)
+            ],
+            bond_list=[pair],
+            sub_systems=[
+                SystemDefinition(
+                    name='polymer_group', particle_indices=pair, sub_systems=[polymer]
+                ),
+                SystemDefinition(
+                    name='solvent_group',
+                    particle_indices=solvent,
+                    sub_systems=[
+                        SystemDefinition(name='solvent', particle_indices=solvent)
+                    ],
+                ),
+            ],
+        )
+
+    unused = polymer_definition('unused_polymer', 1)
+    linked = polymer_definition('linked_polymer', 2)
+    frames = [
+        Configuration(
+            system_definition=linked,
+            positions=np.array([[0, 0, 0], [2, 0, 0], [distance, 0, 0]])
+            * ureg.angstrom,
+            lattice_vectors=np.eye(3) * 20 * ureg.angstrom,
+        )
+        for distance in (6, 8)
+    ]
+    archive.data.model_system = ModelSystem(
+        system_definitions=[unused, linked], configurations=frames
+    )
+    archive.data.outputs = [
+        TrajectoryOutputs(model_system_ref=frame, time=index * ureg.picosecond)
+        for index, frame in enumerate(frames)
+    ]
+    archive.workflow2 = MolecularDynamics(results=MolecularDynamicsResults())
+    return archive
+
+
+def test_radius_of_gyration_uses_frame_linked_definition(polymer_trajectory, logger):
+    pytest.importorskip('MDAnalysis')
+    archive = polymer_trajectory
+    results = archive.workflow2.results
+    results._universe = results.get_universe(archive)
+    assert results._universe is not None
+
+    (rg,) = results.get_molecular_rgs(archive)
+    rg.normalize(archive, logger)
+    assert rg.label == 'linked_polymer-index_0'
+    assert rg.value.to('angstrom').magnitude == pytest.approx([3.0, 4.0])
+    for output, expected in zip(archive.data.outputs, [3.0, 4.0]):
+        (output_rg,) = output.radii_of_gyration
+        assert output_rg.value.to('angstrom').magnitude == pytest.approx(expected)
+
+
+def test_mixed_trajectory_preserves_supplied_radius_of_gyration(
+    polymer_trajectory, logger
+):
+    pytest.importorskip('MDAnalysis')
+    archive = polymer_trajectory
+    model_system = archive.data.model_system
+    model_system.configurations[-1].system_definition = model_system.system_definitions[
+        0
+    ]
+    results = archive.workflow2.results
+    supplied_rg = RadiiOfGyration(label='supplied', value=[4, 5] * ureg.angstrom)
+    results.radii_of_gyration = [supplied_rg]
+    supplied_output_rg = RadiusOfGyration(value=4 * ureg.angstrom)
+    archive.data.outputs[0].radii_of_gyration = [supplied_output_rg]
+
+    results.normalize(archive, logger)
+
+    assert results._universe is None
+    assert list(results.trajectory) == list(model_system.configurations)
+    assert list(results.radii_of_gyration) == [supplied_rg]
+    assert list(archive.data.outputs[0].radii_of_gyration) == [supplied_output_rg]
+    assert not archive.data.outputs[1].radii_of_gyration

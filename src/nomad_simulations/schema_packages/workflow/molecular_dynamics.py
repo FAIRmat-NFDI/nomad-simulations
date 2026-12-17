@@ -31,6 +31,7 @@ from nomad_simulations.schema_packages.utils.molecular_dynamics import (
     calc_molecular_msd,
     calc_molecular_rdf,
     calc_molecular_rg,
+    resolve_trajectory_definition,
 )
 from nomad_simulations.schema_packages.workflow.trajectory import RadiiOfGyration
 
@@ -1323,20 +1324,10 @@ class MolecularDynamicsResults(SerialWorkflowResults):
 
         try:
             data = archive.data
-            # Use the first system definition that has sub_systems (topology).
-            sec_system = next(
-                (s for s in data.model_system.system_definitions if s.sub_systems),
-                None,
-            )
+            model_system = data.model_system
             sec_outputs = data.outputs
         except Exception:
             logger.warning('Could not access archive data for RG calculation')
-            return []
-
-        if sec_system is None:
-            logger.warning(
-                'Could not find a system definition with sub_systems for RG calculation'
-            )
             return []
 
         # Check if RGs are already present in outputs
@@ -1353,8 +1344,12 @@ class MolecularDynamicsResults(SerialWorkflowResults):
                 logger.warning('Universe is None, cannot calculate RGs')
                 return []
 
-            system_hierarchy = sec_system.sub_systems
-            rg_results = calc_molecular_rg(self._universe, system_hierarchy)
+            definition = resolve_trajectory_definition(
+                model_system, model_system.configurations, logger
+            )
+            if definition is None:
+                return []
+            rg_results = calc_molecular_rg(self._universe, definition.sub_systems)
 
             # Create workflow RG sections
             for rg in rg_results:
