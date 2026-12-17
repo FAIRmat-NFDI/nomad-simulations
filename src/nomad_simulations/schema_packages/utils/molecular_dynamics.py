@@ -3,6 +3,7 @@ from __future__ import annotations
 from array import array
 from collections import namedtuple
 from collections.abc import Callable, Sequence
+from dataclasses import dataclass
 from itertools import chain
 from typing import TYPE_CHECKING, Any, TypedDict
 
@@ -466,6 +467,20 @@ def archive_to_universe(
     >>> if universe is not None:
     ...     molecule_ids = universe.atoms.molnums
     """
+    trajectory = _archive_to_universe_with_definition(archive, method_index)
+    return trajectory.universe if trajectory is not None else None
+
+
+@dataclass(frozen=True)
+class _UniverseWithDefinition:
+    universe: MDAUniverse
+    definition: SystemDefinition
+
+
+def _archive_to_universe_with_definition(
+    archive, method_index: int = -1
+) -> _UniverseWithDefinition | None:
+    """Reconstruct the universe and retain the definition used to build it."""
     if not _check_package_dependency('MDAnalysis', 'archive_to_universe', 'md'):
         return None
 
@@ -845,7 +860,7 @@ def archive_to_universe(
             return None
         metainfo_universe.add_TopologyAttr('bonds', bonds)
 
-    return metainfo_universe
+    return _UniverseWithDefinition(metainfo_universe, sec_system_top)
 
 
 def _molecule_bonds_are_connected(atoms) -> bool:

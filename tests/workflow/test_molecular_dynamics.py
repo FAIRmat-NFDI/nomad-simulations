@@ -399,14 +399,26 @@ def polymer_trajectory(archive):
     return archive
 
 
-def test_radius_of_gyration_uses_frame_linked_definition(polymer_trajectory, logger):
+def test_radius_of_gyration_reuses_frame_linked_definition(
+    polymer_trajectory, logger, monkeypatch
+):
     pytest.importorskip('MDAnalysis')
     archive = polymer_trajectory
     results = archive.workflow2.results
-    results._universe = results.get_universe(archive)
-    assert results._universe is not None
+    frame_ids = [id(frame) for frame in archive.data.model_system.configurations]
+    checked_frame_ids = []
+    getattribute = Configuration.__getattribute__
+
+    def track_definition_access(frame, name):
+        if name == 'system_definition' and id(frame) in frame_ids:
+            checked_frame_ids.append(id(frame))
+        return getattribute(frame, name)
+
+    monkeypatch.setattr(Configuration, '__getattribute__', track_definition_access)
+    assert results.get_universe(archive) is not None
 
     (rg,) = results.get_molecular_rgs(archive)
+    assert checked_frame_ids == frame_ids
     rg.normalize(archive, logger)
     assert rg.label == 'linked_polymer-index_0'
     assert rg.value.to('angstrom').magnitude == pytest.approx([3.0, 4.0])

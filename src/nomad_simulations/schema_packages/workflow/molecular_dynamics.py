@@ -14,6 +14,10 @@ except ImportError:
 if TYPE_CHECKING:
     from MDAnalysis.core.universe import Universe
 
+    from nomad_simulations.schema_packages.utils.molecular_dynamics import (
+        _UniverseWithDefinition,
+    )
+
 from nomad.datamodel.data import ArchiveSection
 from nomad.datamodel.datamodel import EntryArchive
 from nomad.metainfo import MEnum, Quantity, Reference, Section, SubSection
@@ -26,12 +30,11 @@ from nomad_simulations.schema_packages.properties.structure import RadiusOfGyrat
 from nomad_simulations.schema_packages.utils import log
 from nomad_simulations.schema_packages.utils.molecular_dynamics import (
     BeadGroup,
+    _archive_to_universe_with_definition,
     _get_molecular_bead_groups,
-    archive_to_universe,
     calc_molecular_msd,
     calc_molecular_rdf,
     calc_molecular_rg,
-    resolve_trajectory_definition,
 )
 from nomad_simulations.schema_packages.workflow.trajectory import RadiiOfGyration
 
@@ -1098,7 +1101,7 @@ class MeanSquaredDisplacement(CorrelationFunction):
 class MolecularDynamicsResults(SerialWorkflowResults):
     _label = 'MD results'
     _cache: dict[str, Any] = {}
-    _universe: Universe | None = None
+    _reconstructed_trajectory: _UniverseWithDefinition | None = None
     _bead_groups: dict[str, BeadGroup] | None = None
 
     n_steps = Quantity(
@@ -1127,11 +1130,16 @@ class MolecularDynamicsResults(SerialWorkflowResults):
         sub_section=RadialDistributionFunction.m_def, repeats=True
     )
 
+    @property
+    def _universe(self) -> Universe | None:
+        trajectory = self._reconstructed_trajectory
+        return trajectory.universe if trajectory is not None else None
+
     @log
     def get_universe(self, archive) -> Universe | None:
         logger = self.get_universe.__annotations__['logger']
-        if self._universe:
-            return self._universe
+        if self._reconstructed_trajectory is not None:
+            return self._reconstructed_trajectory.universe
         if not _HAS_MDA:
             logger.warning(
                 'MDAnalysis is not installed. Skipping MD results normalization. '
@@ -1139,14 +1147,15 @@ class MolecularDynamicsResults(SerialWorkflowResults):
             )
             return None
         try:
-            universe = archive_to_universe(archive)
+            self._reconstructed_trajectory = _archive_to_universe_with_definition(
+                archive
+            )
         except Exception as exc:
-            universe = None
             logger.warning(
                 'Could not convert archive to MDAnalysis Universe, skipping MD results normalization.',
                 exc_info=exc,
             )
-        return universe
+        return self._universe
 
     @log
     def _get_molecular_rdfs(
@@ -1323,9 +1332,7 @@ class MolecularDynamicsResults(SerialWorkflowResults):
             return self.radii_of_gyration
 
         try:
-            data = archive.data
-            model_system = data.model_system
-            sec_outputs = data.outputs
+            sec_outputs = archive.data.outputs
         except Exception:
             logger.warning('Could not access archive data for RG calculation')
             return []
@@ -1340,16 +1347,14 @@ class MolecularDynamicsResults(SerialWorkflowResults):
         workflow_rgs = []
 
         if not flag_rgs:  # Calculate RGs if not already present
-            if self._universe is None:
+            trajectory = self._reconstructed_trajectory
+            if trajectory is None:
                 logger.warning('Universe is None, cannot calculate RGs')
                 return []
 
-            definition = resolve_trajectory_definition(
-                model_system, model_system.configurations, logger
+            rg_results = calc_molecular_rg(
+                trajectory.universe, trajectory.definition.sub_systems
             )
-            if definition is None:
-                return []
-            rg_results = calc_molecular_rg(self._universe, definition.sub_systems)
 
             # Create workflow RG sections
             for rg in rg_results:
@@ -1375,11 +1380,11 @@ class MolecularDynamicsResults(SerialWorkflowResults):
             self.n_steps = len(configurations)
             self.trajectory = configurations
 
-        self._universe = self.get_universe(archive)
-        if self._universe is None:
+        universe = self.get_universe(archive)
+        if universe is None:
             return
 
-        self._bead_groups = _get_molecular_bead_groups(self._universe)
+        self._bead_groups = _get_molecular_bead_groups(universe)
 
         # Calculate derived observables only when parser/mapping did not provide them.
         # This avoids duplicating data when normalization is executed multiple times.
