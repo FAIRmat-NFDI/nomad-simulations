@@ -449,3 +449,46 @@ def test_mixed_trajectory_preserves_supplied_radius_of_gyration(
     assert list(results.radii_of_gyration) == [supplied_rg]
     assert list(archive.data.outputs[0].radii_of_gyration) == [supplied_output_rg]
     assert not archive.data.outputs[1].radii_of_gyration
+
+
+@pytest.mark.parametrize('supplied', [False, True], ids=['derived', 'supplied'])
+def test_malformed_later_frame_leaves_radius_of_gyration_unchanged(
+    polymer_trajectory, logger, supplied
+):
+    pytest.importorskip('MDAnalysis')
+    archive = polymer_trajectory
+    model_system = archive.data.model_system
+    frames = list(model_system.configurations)
+    outputs = list(archive.data.outputs)
+    frames[1].positions = [[7, 0, 0]] * ureg.angstrom
+    supplied_positions = frames[1].positions.magnitude.copy()
+    results = archive.workflow2.results
+    expected_workflow_rgs = []
+    expected_output_rgs = []
+    if supplied:
+        expected_workflow_rgs = [
+            RadiiOfGyration(label='supplied', value=[4, 5] * ureg.angstrom)
+        ]
+        expected_output_rgs = [RadiusOfGyration(value=4 * ureg.angstrom)]
+        results.radii_of_gyration = expected_workflow_rgs
+        outputs[0].radii_of_gyration = expected_output_rgs
+
+    results.normalize(archive, logger)
+
+    assert results._universe is None
+    assert results.n_steps == len(frames)
+    assert list(results.trajectory) == frames
+    assert list(model_system.configurations) == frames
+    assert list(archive.data.outputs) == outputs
+    assert [output.model_system_ref for output in outputs] == frames
+    np.testing.assert_array_equal(frames[1].positions.magnitude, supplied_positions)
+    assert list(results.radii_of_gyration) == expected_workflow_rgs
+    assert list(outputs[0].radii_of_gyration) == expected_output_rgs
+    assert not outputs[1].radii_of_gyration
+    if supplied:
+        assert results.radii_of_gyration[0].value.to('angstrom').magnitude == (
+            pytest.approx([4, 5])
+        )
+        assert outputs[0].radii_of_gyration[0].value.to('angstrom').magnitude == (
+            pytest.approx(4)
+        )
