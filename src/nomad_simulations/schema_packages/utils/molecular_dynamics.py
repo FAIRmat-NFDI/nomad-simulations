@@ -2,7 +2,8 @@ from __future__ import annotations
 
 from array import array
 from collections import namedtuple
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
+from dataclasses import dataclass
 from itertools import chain
 from typing import TYPE_CHECKING, Any, TypedDict
 
@@ -37,14 +38,16 @@ except ImportError:
 # Import types for type checking only (not at runtime)
 if TYPE_CHECKING:
     from MDAnalysis import Universe as MDAUniverse
+    from structlog.stdlib import BoundLogger
 
 from nomad import atomutils
-from nomad.metainfo import MSection
+from nomad.metainfo import MetainfoReferenceError, MSection
 from nomad.units import ureg
 from nomad.utils import get_logger
 
 from nomad_simulations.schema_packages.model_system import (
     Configuration,
+    ModelSystem,
     SystemDefinition,
 )
 from nomad_simulations.schema_packages.outputs import TrajectoryOutputs
@@ -364,15 +367,63 @@ def create_empty_universe(
     return universe
 
 
+def resolve_trajectory_definition(
+    model_system: ModelSystem,
+    configurations: Sequence[Configuration],
+    logger: BoundLogger,
+) -> SystemDefinition | None:
+    """Return the common root definition linked by the trajectory frames."""
+    if not configurations:
+        logger.warning('No configurations found. Cannot reconstruct trajectory.')
+        return None
+
+    root_ids = {id(definition) for definition in model_system.system_definitions}
+    topology = None
+    for frame_index, configuration in enumerate(configurations):
+        try:
+            definition = configuration.system_definition
+            if definition is not None:
+                definition = definition.m_resolved()
+        except MetainfoReferenceError as error:
+            logger.warning(
+                'Cannot resolve the system definition of a trajectory frame.',
+                frame_index=frame_index,
+                reason=str(error),
+            )
+            return None
+        if definition is None:
+            logger.warning(
+                'Trajectory frame has no linked system definition.',
+                frame_index=frame_index,
+            )
+            return None
+        if id(definition) not in root_ids:
+            logger.warning(
+                'Trajectory frame does not link to a root definition of this ModelSystem.',
+                frame_index=frame_index,
+            )
+            return None
+        if topology is not None and definition is not topology:
+            logger.warning(
+                'Trajectory frames link to different system definitions. '
+                'Skipping fixed-topology MD analyses.',
+                frame_index=frame_index,
+            )
+            return None
+        topology = definition
+    return topology
+
+
 def archive_to_universe(
     archive,
     method_index: int = -1,
 ) -> MDAUniverse | None:
     """Reconstruct an MDAnalysis universe for molecular trajectory analyses.
 
-    The archive must contain a ``SystemDefinition`` with ``n_particles`` and one
-    ``particle_states`` entry per particle, plus at least one ``Configuration`` with
-    positions.
+    All analyzed configurations must link to the same root ``SystemDefinition``
+    of the simulation. The definition must have ``n_particles`` and one
+    ``particle_states`` entry per particle, and at least one configuration must
+    have positions.
     Its optional subsystem hierarchy is interpreted as molecule groups, molecules,
     monomer groups, and monomers. Each section in that hierarchy must provide a
     one-dimensional ``particle_indices`` array of zero-based *global* particle
@@ -399,8 +450,8 @@ def archive_to_universe(
     -------
     MDAnalysis.Universe or None
         Universe with trajectory frames, particle attributes, residue and molecule
-        membership, and available bonds; ``None`` if required data is missing or
-        the hierarchy is invalid.
+        membership, and available bonds; ``None`` if required data or links are
+        missing, the topology changes between frames, or the hierarchy is invalid.
 
     Notes
     -----
@@ -416,23 +467,28 @@ def archive_to_universe(
     >>> if universe is not None:
     ...     molecule_ids = universe.atoms.molnums
     """
+    trajectory = _archive_to_universe_with_definition(archive, method_index)
+    return trajectory.universe if trajectory is not None else None
+
+
+@dataclass(frozen=True)
+class _UniverseWithDefinition:
+    universe: MDAUniverse
+    definition: SystemDefinition
+
+
+def _archive_to_universe_with_definition(
+    archive, method_index: int = -1
+) -> _UniverseWithDefinition | None:
+    """Reconstruct the universe and retain the definition used to build it."""
     if not _check_package_dependency('MDAnalysis', 'archive_to_universe', 'md'):
         return None
 
     if archive.data:
         try:
             data = archive.data
-            sec_system = data.model_system.configurations
-            sec_system_top = next(
-                (s for s in data.model_system.system_definitions if s.particle_states),
-                None,
-            )
-            if sec_system_top is None:
-                LOGGER.warning(
-                    'No SystemDefinition with particle_states found. Cannot build MDA universe.'
-                )
-                return None
-            sec_particles_group = sec_system_top.sub_systems
+            model_system = data.model_system
+            sec_system = model_system.configurations
             sec_method = data.model_method[method_index] if data.model_method else None
 
         except Exception:
@@ -444,11 +500,15 @@ def archive_to_universe(
         )
         return None
 
-    n_atoms = sec_system_top.get('n_particles') if sec_system is not None else None
+    sec_system_top = resolve_trajectory_definition(model_system, sec_system, LOGGER)
+    if sec_system_top is None:
+        return None
+    sec_particles_group = sec_system_top.sub_systems
+    n_atoms = sec_system_top.get('n_particles')
     if n_atoms is None:
         LOGGER.warning('No atoms found in the archive. Cannot build the MDA universe.')
         return None
-    particle_states = sec_system_top.particle_states if sec_system is not None else None
+    particle_states = sec_system_top.particle_states
     if not particle_states:
         LOGGER.warning(
             'No particle_states found in topology system. Cannot build MDA universe.'
@@ -800,7 +860,7 @@ def archive_to_universe(
             return None
         metainfo_universe.add_TopologyAttr('bonds', bonds)
 
-    return metainfo_universe
+    return _UniverseWithDefinition(metainfo_universe, sec_system_top)
 
 
 def _molecule_bonds_are_connected(atoms) -> bool:
