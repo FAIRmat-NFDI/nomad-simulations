@@ -1,0 +1,110 @@
+{
+  "$schema": "https://aka.ms/codetour-schema",
+  "title": "PR #600: Split ModelSystem into SystemDefinition and Configuration",
+  "steps": [
+    {
+      "title": "Map",
+      "description": "**Quick read: `ModelSystem` stops being one structure with everything on it and becomes a container of slowly varying system definitions and quickly varying configurations, linked by references the parser states.**\n\nBranch `nd/model-system-schema` into `split/model-system`. Every diff in this tour is taken against `197b686`, the tip of `split/model-system`.\n\nBefore:\n\n```text\nSimulation\n├── representative_system_index\n└── model_system[]: ModelSystem(System, Representation)\n      particle_states[], sub_systems[], bond_list, formulas, charge,\n      positions, velocities, lattice_vectors, representations[],\n      symmetry, is_representative, time_step\n```\n\nAfter:\n\n```text\nSimulation\n└── model_system: ModelSystem\n    ├── system_definitions[]: SystemDefinition      identity, varies slowly\n    │     particle_states[], sub_systems[], bond_list, formulas, charge,\n    │     periodic_boundary_conditions, representative_symmetry,\n    │     representative_configuration ──► Configuration\n    ├── configurations[]: Configuration             one per stored structure\n    │     step, positions, velocities, lattice_vectors, parsed_symmetry,\n    │     local_symmetry, system_definition ──► SystemDefinition\n    └── representative_configuration ──► Configuration\n```\n\nCommits:\n\n| Commit | Content |\n|---|---|\n| `fb0b74a` | split `ModelSystem` into `SystemDefinition` and `Configuration` |\n| `5f93276` | document the particle order shared by configurations and system definitions |\n| `7f157d8` | derive the representative properties in `ModelSystem.normalize` |\n| `d1a440c` | point `SolvationSettings.born_radii_system_ref` to `SystemDefinition` |\n| `e562df1` | rewrite the model-system explanation page |\n| `8354cd8` | make `Simulation.model_system` a single subsection |\n| `1f970ef` | use the configuration's own cell instead of a default representation |\n| `952b6ed` | migrate the tests (#601) |\n\nReading order: the docs first (what a parser has to write), then the three schema classes, the container on `Simulation`, normalization, the code that reads the layout, the tests, and the open points.\n\nAbout 65 files change, but most of it follows from two renames: an old `ModelSystem` is now a `SystemDefinition` plus a `Configuration`, and a list of `ModelSystem`s is now one `ModelSystem`."
+    },
+    {
+      "title": "Docs · the layout in one tree",
+      "description": "**Quick read: the explanation page starts from the same tree as the map; it is the shortest description of the layout for parser authors.**\n\nThe page was rewritten (`e562df1`) rather than patched: the sections follow the new classes (system definitions, configurations, links, symmetry, subsystems) and the old pages on `Representation` are gone. Worth reading in the rendered docs rather than as a diff.",
+      "file": "docs/explanation/model_system/overview.md",
+      "line": 15
+    },
+    {
+      "title": "Docs · usage guidelines",
+      "description": "**Quick read: five rules for producers; the first one, \"state every link\", is the behaviour change that matters most.**\n\nBefore, the schema guessed: `Simulation` marked the last `ModelSystem` as representative when none was flagged, and `Outputs` guessed its `model_system_ref` from list lengths. Now every link is stated by the parser, and an unset link means unknown. The properties that depend on it then stay unset instead of being filled from a guess.",
+      "file": "docs/schema_development/model_system_usage_guidelines.md",
+      "line": 3
+    },
+    {
+      "title": "Schema · `SystemDefinition`",
+      "description": "**Quick read: everything that describes which particles there are, and how they group, moves here from the old `ModelSystem`.**\n\n`SystemDefinition` keeps the base class `System` (BaseSections v2) but no longer inherits from `Representation`, so it carries no positions and no cell. It holds `particle_states`, `sub_systems`, `bond_list`, the formulas, charge and spin, and `periodic_boundary_conditions`.\n\n```diff\n-class ModelSystem(System, Representation):\n+class SystemDefinition(System):  # SlowVaryingModel\n+    \"\"\"\n+    Identity of the simulated particles: their states, their grouping into subsystems,\n+    bonds, formulas, charge and spin, together with the periodic boundary conditions.\n+\n+    A system definition varies slowly compared to the configurations that reference it,\n+    at worst as often. ...\n```\n\nGone from the old class: `is_representative`, `time_step`, `positions`, `velocities`, `representations`, `symmetry`.\n\nDiff against `197b686` (`split/model-system`) of nomad-simulations.",
+      "file": "src/nomad_simulations/schema_packages/model_system.py",
+      "line": 1230
+    },
+    {
+      "title": "Schema · representative of a system definition",
+      "description": "**Quick read: a system definition names the configuration on which its structure-dependent properties are computed; the result lands in `representative_symmetry`.**\n\n`type`, `dimensionality` and `representative_symmetry` need positions, which a system definition does not have. The parser states which configuration to use; normalization reads it (see the normalization steps).\n\n```diff\n+    representative_configuration = Quantity(\n+        type=Reference(SectionProxy('Configuration')),\n+        description=\"\"\"\n+        Configuration on which the structure-dependent properties of this system\n+        definition (`type`, `dimensionality`, `representative_symmetry`) are determined.\n+        Stated by the parser; unset means unknown.\n+        \"\"\",\n+    )\n+\n+    representative_symmetry = SubSection(\n+        sub_section=GlobalSymmetry.m_def,\n```\n\nBefore, `ModelSystem.symmetry` held the symmetry of each system on the system itself, and the representative one was flagged with `is_representative`.\n\nDiff against `197b686` (`split/model-system`) of nomad-simulations.",
+      "file": "src/nomad_simulations/schema_packages/model_system.py",
+      "line": 1302
+    },
+    {
+      "title": "Schema · `Configuration`",
+      "description": "**Quick read: one stored structure (a frame, an optimization step) with positions, velocities and cell, pointing to the system definition that says which particles they belong to.**\n\n```diff\n+class Configuration(ArchiveSection):  # FastVaryingModel\n+    step = Quantity(type=np.int32, ...)\n+\n+    system_definition = Quantity(\n+        type=Reference(SystemDefinition.m_def),\n+        description=\"\"\"\n+        System definition holding the identity of the particles of this configuration.\n+        The particle order of `positions`, `velocities` and `fractional_coordinates` is\n+        the order of `particle_states` in the referenced system definition.\n+        Stated by the parser; unset means unknown.\n+        \"\"\",\n+    )\n```\n\nThe particle order is the contract between the two: row `i` of `positions` is particle `i` of `particle_states` (`5f93276`). Many configurations normally reference one system definition; a run whose composition changes has several.\n\nDiff against `197b686` (`split/model-system`) of nomad-simulations.",
+      "file": "src/nomad_simulations/schema_packages/model_system.py",
+      "line": 1798
+    },
+    {
+      "title": "Schema · cell and symmetry on the configuration",
+      "description": "**Quick read: the cell sits directly on each configuration; the `representations[]` list and its default cell are gone from the layout.**\n\nBefore, the cell came from `Representation` (inherited by `ModelSystem`) and from `representations[]`, where code looked for a cell named `'primitive'` or fell back to a default. Now `lattice_vectors` is a plain quantity of the configuration, and the symmetry splits in two: `parsed_symmetry` is what the code reported for this configuration, untouched; the normalized symmetry of the representative goes to the system definition (`representative_symmetry`).\n\n`Representation` and `AlternativeRepresentation` are still defined in the module but no longer part of `ModelSystem` (`1f970ef`); how to split their quantities is an open thread on this PR.\n\nDiff against `197b686` (`split/model-system`) of nomad-simulations.",
+      "file": "src/nomad_simulations/schema_packages/model_system.py",
+      "line": 1872
+    },
+    {
+      "title": "Schema · `ModelSystem` as container",
+      "description": "**Quick read: `ModelSystem` now only holds the two lists and names the configuration that stands for the entry.**\n\n```diff\n+class ModelSystem(ArchiveSection):\n+    system_definitions = SubSection(sub_section=SystemDefinition.m_def, repeats=True, ...)\n+    configurations = SubSection(sub_section=Configuration.m_def, repeats=True, ...)\n+    representative_configuration = Quantity(\n+        type=Reference(Configuration.m_def),\n+        description=\"\"\"\n+        Configuration that stands for the entry, e.g. in search and on the material page.\n+        Stated by the parser; unset means unknown.\n+        \"\"\",\n+    )\n```\n\nThe docstring's example is the case the layout is built for: a grand-canonical run at constant pressure has two system definitions (64 and 65 particles) and one configuration per stored step, each pointing to the definition with its particle count.\n\nThree links in total: configuration → system definition, system definition → its representative configuration, container → the entry's representative configuration. All three are stated by the parser.\n\nDiff against `197b686` (`split/model-system`) of nomad-simulations.",
+      "file": "src/nomad_simulations/schema_packages/model_system.py",
+      "line": 2153
+    },
+    {
+      "title": "Container · one `ModelSystem` per `Simulation`",
+      "description": "**Quick read: `Simulation.model_system` is a single subsection, and the schema no longer picks a representative.**\n\n```diff\n-    representative_system_index = Quantity(type=np.int32, ...)\n-    model_system = SubSection(sub_section=ModelSystem.m_def, repeats=True)\n+    model_system = SubSection(sub_section=ModelSystem.m_def)\n```\n\nRemoved with it: `_validate_and_set_representative_system`, which made the last `ModelSystem` representative when none was flagged and demoted all but the last when several were. Code that indexed `model_system[-1]` or `model_system[representative_system_index]` now reads `model_system.representative_configuration` (`8354cd8`).\n\nDiff against `197b686` (`split/model-system`) of nomad-simulations.",
+      "file": "src/nomad_simulations/schema_packages/general.py",
+      "line": 183
+    },
+    {
+      "title": "Normalization · `Simulation.normalize`",
+      "description": "**Quick read: branch depth and composition formula of each system definition tree are set in one walk over the tree.**\n\n```diff\n-        self._validate_and_set_representative_system()\n-        for system_parent in self.model_system:\n-            system_parent.branch_depth = 0\n-            self.set_composition_formula(system_parent=system_parent)\n-            ...\n-            self._set_system_branch_depth(system_parent=system_parent)\n+        for system_parent in self.model_system.system_definitions:\n+            _ = system_parent.get_root_system()  # ensure no cycles in the tree\n+            _, set_depth = fold_tree(\n+                run_together(self._composition_formula_rule, self._branch_depth_rule),\n+                system_parent,\n+            )\n+            set_depth(0)\n```\n\n`fold_tree` (in `utils/utils.py`) visits the children before the parent and hands each node its children's results; `run_together` lets two rules share one visit. The depth comes from above, so its rule returns a function that is called with the root's depth at the end. The results are meant to be the same as before; `test_set_system_branch_depth` and the composition-formula tests in `tests/test_general.py` cover them.\n\nDiff against `197b686` (`split/model-system`) of nomad-simulations.",
+      "file": "src/nomad_simulations/schema_packages/general.py",
+      "line": 282
+    },
+    {
+      "title": "Normalization · `ModelSystem.normalize`",
+      "description": "**Quick read: the container checks each configuration against its system definition, then derives the structure-dependent properties of every atomic system definition from its representative configuration.**\n\nChecks, each logged once with the positions of the affected configurations:\n- the number of positions differs from the particle count of the system definition;\n- periodic boundary conditions are set, but the configuration has no `lattice_vectors`.\n\nThen, for each system definition with a representative inside this container, `normalize_representative` runs (next step). A representative outside the container is skipped with a warning.\n\nThis runs in the container because both lists are normalized before it, so the representative configurations are final, and every write stays inside the container.\n\nBefore, each `ModelSystem` normalized itself, and only the one flagged `is_representative` got the full treatment.\n\nDiff against `197b686` (`split/model-system`) of nomad-simulations.",
+      "file": "src/nomad_simulations/schema_packages/model_system.py",
+      "line": 2193
+    },
+    {
+      "title": "Normalization · `normalize_representative`",
+      "description": "**Quick read: ASE atoms from the representative configuration give `type` and `dimensionality`; for a bulk system, the symmetry analysis fills `representative_symmetry`.**\n\n```diff\n+        ase_atoms = representative.to_ase_atoms(logger=logger)\n+        ...\n+        definition.type, definition.dimensionality = (\n+            definition.resolve_system_type_and_dimensionality(ase_atoms, logger)\n+        )\n+        if definition.type == 'bulk' and definition.representative_symmetry is None:\n+            symmetry = GlobalCrystalSymmetry()\n+            definition.representative_symmetry = symmetry\n+            _primitive_cell, _conventional_cell = symmetry.resolve_bulk_symmetry(\n+                configuration_section=representative, logger=logger\n+            )\n```\n\nThe primitive and conventional cells that the analysis returns are discarded, since the layout has no place for them; readers that need them run the analysis again (see the comment in the code).\n\nDiff against `197b686` (`split/model-system`) of nomad-simulations.",
+      "file": "src/nomad_simulations/schema_packages/model_system.py",
+      "line": 2253
+    },
+    {
+      "title": "Readers · `Outputs.model_system_ref`",
+      "description": "**Quick read: outputs point to the `Configuration` they were computed for, and the schema no longer guesses that link.**\n\n```diff\n     model_system_ref = Quantity(\n-        type=ModelSystem,\n+        type=Configuration,\n-        Reference to the `ModelSystem` section in which the output physical properties were calculated.\n+        Reference to the `Configuration` for which the output physical properties were calculated.\n+        Stated by the parser; unset means unknown.\n...\n-    def set_model_system_ref(self) -> ModelSystem | None:\n-            if outputs and len(model_systems) == len(outputs):\n-                return model_systems[self.m_parent_index]\n-            idx = getattr(self.m_parent, 'representative_system_index', None)\n-            ...\n-                if getattr(model_system, 'particle_states', None):\n-                    return model_system\n-            ...\n-            return model_systems[-1]\n```\n\nIn words: match by list length, else the representative index, else the first system with particle states, else the last system.\n\nThe removed fallback chain could attach an output to the wrong structure without any message.\n\nDiff against `197b686` (`split/model-system`) of nomad-simulations.",
+      "file": "src/nomad_simulations/schema_packages/outputs.py",
+      "line": 212
+    },
+    {
+      "title": "Readers · k-space settings",
+      "description": "**Quick read: high-symmetry points come from the representative configuration's own cell and the symmetry of its system definition.**\n\n```diff\n-        model_systems: list[ModelSystem],\n+        model_system: ModelSystem | None,\n...\n-        for model_system in model_systems:\n-            if not model_system.is_representative:\n-                continue\n-            bravais_lattice = (\n-                model_system.symmetry.bravais_lattice\n-            ...\n-            if model_system.representations is None:\n-            ...\n-                if atomic_cell.name == 'primitive':\n+        representative = model_system.representative_configuration\n+        if representative is None or representative.system_definition is None:\n+            ...\n+        definition = representative.system_definition\n+        bravais_lattice = (\n+            definition.representative_symmetry.bravais_lattice\n+            if definition.representative_symmetry is not None\n+            else None\n+        )\n```\n\nThe points are expressed in the reciprocal basis of the same cell that `KSpace.reciprocal_lattice_vectors` is derived from. Where reciprocal-space quantities should live is discussed on this PR and in #602.\n\nDiff against `197b686` (`split/model-system`) of nomad-simulations.",
+      "file": "src/nomad_simulations/schema_packages/numerical_settings.py",
+      "line": 375
+    },
+    {
+      "title": "Readers · methods, force fields, workflows",
+      "description": "**Quick read: the remaining readers follow one pattern: `model_system[...]` becomes `model_system.representative_configuration` and, for identity, its `system_definition`.**\n\nThe TB method resolves its orbital references from the system definition of the representative configuration:\n\n```diff\n-        model_systems: list[ModelSystem],\n-        model_index: int = -1,\n+        model_system: ModelSystem,\n...\n-        model_system = model_systems[model_index]\n-        if not model_system.is_representative:\n+        representative = model_system.representative_configuration\n+        if representative is None or representative.system_definition is None:\n```\n\nThe same change appears in `force_field.py` (particle states for parameter matching) and `properties/spectral_profile.py` (DOS normalization). The workflows (general, equation of state, geometry optimization, molecular dynamics) and `utils/molecular_dynamics.py` walk `model_system.configurations` where they walked the list of `ModelSystem`s, and take identity from `system_definitions`. `SolvationSettings.born_radii_system_ref` points to a `SystemDefinition` (`d1a440c`).\n\nDiff against `197b686` (`split/model-system`) of nomad-simulations.",
+      "file": "src/nomad_simulations/schema_packages/model_method.py",
+      "line": 1246
+    },
+    {
+      "title": "Tests · fixture",
+      "description": "**Quick read: `generate_model_system` builds the smallest complete example: one system definition, one configuration, all three links stated.**\n\nMost of the test changes (#601, `952b6ed`) are this fixture plus mechanical renames. The fixture puts particle states, `type` and periodic boundary conditions on the system definition, positions and `lattice_vectors` on the configuration, and sets the configuration as representative of both the definition and the container, as a parser would.",
+      "file": "tests/conftest.py",
+      "line": 75
+    },
+    {
+      "title": "Tests · links in normalization",
+      "description": "**Quick read: `ModelSystem.normalize` derives type and symmetry only from a representative that is linked and inside the same container.**\n\n`test_normalize_links` runs `ModelSystem.normalize` on silicon built with `ModelSystem.from_ase_atoms`, after changing one link per case:\n\n| Case | Change | `type` | space group | Warning |\n|---|---|---|---|---|\n| `all-links-stated` | none | `bulk` | `Fd-3m` | none |\n| `representative-without-system-definition` | configuration's `system_definition` unset | unset | unset | none |\n| `representative-in-other-container` | representative in another `ModelSystem` | unset | unset | outside its ModelSystem |\n| `count-mismatch` | a third position added | unset | unset | positions differ from the particle count |\n| `no-representative` | representative unset | unset | unset | none |\n\nNot tested here: the order of several warnings, and links that cannot be resolved after storage. Both are covered by the stricter link check in #606.",
+      "file": "tests/test_model_system.py",
+      "line": 781
+    },
+    {
+      "title": "Open points and follow-ups",
+      "description": "**Quick read: what this PR does not settle, and where the follow-ups are.**\n\nStacked on this PR, each small enough to review on its own:\n\n| PR | Content |\n|---|---|\n| #603 | index quantities, so parsers can state links as positions |\n| #604 | resolvers receive only the sections they need |\n| #605 | a shadowed local and fractional coordinates by solving instead of inverting |\n| #606 | normalization checks the links and logs damage as errors |\n| #607 | subsystems contained in BaseSections v2 edges (draft) |\n\nOpen on this PR:\n- how to split the quantities of `Representation` between system definitions and configurations;\n- where the reciprocal-space quantities live (#602);\n- which system definitions get a symmetry analysis;\n- how one subsystem stands for several occurrences (`particle_indices`).\n\nNot part of this PR: the parsers (FAIRmat-NFDI/nomad-parser-plugins-simulation#363 and #364) and the results normalizer, which read the new layout in their own PRs."
+    }
+  ]
+}
