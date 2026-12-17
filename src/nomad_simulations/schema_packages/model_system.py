@@ -1948,7 +1948,7 @@ class Configuration(ArchiveSection):  # FastVaryingModel
     ) -> np.ndarray | None:
         """
         Compute fractional coordinates from Cartesian positions and lattice vectors
-        by solving: fractional = positions @ inv(lattice_vectors.T)
+        by solving `positions = fractional @ lattice_vectors`.
 
         Args:
             `positions`: Cartesian positions in the implicit frame (N x 3 array). If `None`, uses self.positions.
@@ -1984,11 +1984,10 @@ class Configuration(ArchiveSection):  # FastVaryingModel
             if abs(cell_volume) < 1e-50:
                 return None
 
-            # Compute fractional coordinates: fractional = positions @ inv(lattice_vectors)
-            # This solves: positions = fractional @ lattice_vectors
-            # (lattice_vectors rows are the basis vectors a, b, c)
-            inv_lattice = np.linalg.inv(lattice_vectors)
-            fractional = positions @ inv_lattice
+            # Fractional coordinates solve positions = fractional @ lattice_vectors
+            # (lattice_vectors rows are the basis vectors a, b, c), i.e.
+            # lattice_vectors.T @ fractional.T = positions.T
+            fractional = np.linalg.solve(lattice_vectors.T, positions.T).T
 
             return fractional
         except (np.linalg.LinAlgError, ValueError):
