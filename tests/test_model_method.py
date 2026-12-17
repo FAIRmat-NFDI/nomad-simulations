@@ -31,6 +31,7 @@ from nomad_simulations.schema_packages.model_method import (
 from nomad_simulations.schema_packages.model_system import (
     Configuration,
     ModelSystem,
+    SubSystemEdge,
     SystemDefinition,
 )
 from nomad_simulations.schema_packages.numerical_settings import (
@@ -45,6 +46,11 @@ from nomad_simulations.schema_packages.particle_state import (
 
 from . import logger
 from .conftest import generate_simulation
+
+
+def _edges(children):
+    """Wrap child system definitions in subsystem edges."""
+    return [SubSystemEdge(nested_system=child) for child in children]
 
 
 def build_tb_model_system(
@@ -105,9 +111,9 @@ class TestTB:
                                 ),
                             )
                         ],
-                        sub_systems=[
-                            SystemDefinition(type='active_atom', particle_indices=[0])
-                        ],
+                        sub_systems=_edges(
+                            [SystemDefinition(type='active_atom', particle_indices=[0])]
+                        ),
                     ),
                     representative_stated=False,
                 ),
@@ -133,7 +139,9 @@ class TestTB:
             ),
             pytest.param(
                 build_tb_model_system(
-                    SystemDefinition(sub_systems=[SystemDefinition(type='bulk')])
+                    SystemDefinition(
+                        sub_systems=_edges([SystemDefinition(type='bulk')])
+                    )
                 ),
                 None,
                 id='child_not_active_atom',
@@ -142,9 +150,9 @@ class TestTB:
             pytest.param(
                 build_tb_model_system(
                     SystemDefinition(
-                        sub_systems=[
-                            SystemDefinition(type='active_atom', particle_indices=[2])
-                        ],
+                        sub_systems=_edges(
+                            [SystemDefinition(type='active_atom', particle_indices=[2])]
+                        ),
                         particle_states=[AtomState()],
                     )
                 ),
@@ -155,9 +163,9 @@ class TestTB:
                 build_tb_model_system(
                     SystemDefinition(
                         particle_states=[AtomState(orbitals_state=[])],
-                        sub_systems=[
-                            SystemDefinition(type='active_atom', particle_indices=[0])
-                        ],
+                        sub_systems=_edges(
+                            [SystemDefinition(type='active_atom', particle_indices=[0])]
+                        ),
                     )
                 ),
                 [],
@@ -177,9 +185,9 @@ class TestTB:
                                 ),
                             )
                         ],
-                        sub_systems=[
-                            SystemDefinition(type='active_atom', particle_indices=[0])
-                        ],
+                        sub_systems=_edges(
+                            [SystemDefinition(type='active_atom', particle_indices=[0])]
+                        ),
                     )
                 ),
                 # TODO: This should be a reference to the same ElectronicState instance
@@ -236,9 +244,9 @@ class TestTB:
                                 ),
                             )
                         ],
-                        sub_systems=[
-                            SystemDefinition(type='active_atom', particle_indices=[0])
-                        ],
+                        sub_systems=_edges(
+                            [SystemDefinition(type='active_atom', particle_indices=[0])]
+                        ),
                     ),
                     representative_stated=False,
                 ),
@@ -263,7 +271,9 @@ class TestTB:
                 Wannier(),
                 'Wannier',
                 build_tb_model_system(
-                    SystemDefinition(sub_systems=[SystemDefinition(type='bulk')])
+                    SystemDefinition(
+                        sub_systems=_edges([SystemDefinition(type='bulk')])
+                    )
                 ),
                 None,
                 id='child_not_active_atom',
@@ -273,9 +283,13 @@ class TestTB:
                 'Wannier',
                 build_tb_model_system(
                     SystemDefinition(
-                        sub_systems=[
-                            SystemDefinition(type='active_atom', particle_indices=[99])
-                        ],
+                        sub_systems=_edges(
+                            [
+                                SystemDefinition(
+                                    type='active_atom', particle_indices=[99]
+                                )
+                            ]
+                        ),
                         particle_states=[
                             AtomState(
                                 electronic_state=ElectronicState(
@@ -294,9 +308,9 @@ class TestTB:
                 'Wannier',
                 build_tb_model_system(
                     SystemDefinition(
-                        sub_systems=[
-                            SystemDefinition(type='active_atom', particle_indices=[0])
-                        ],
+                        sub_systems=_edges(
+                            [SystemDefinition(type='active_atom', particle_indices=[0])]
+                        ),
                         particle_states=[AtomState()],
                     )
                 ),
@@ -339,9 +353,9 @@ class TestTB:
                                 ),
                             )
                         ],
-                        sub_systems=[
-                            SystemDefinition(type='active_atom', particle_indices=[0])
-                        ],
+                        sub_systems=_edges(
+                            [SystemDefinition(type='active_atom', particle_indices=[0])]
+                        ),
                     )
                 ),
                 # TODO: This should be a reference to the same ElectronicState instance

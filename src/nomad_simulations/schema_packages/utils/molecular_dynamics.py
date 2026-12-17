@@ -432,7 +432,7 @@ def archive_to_universe(
                     'No SystemDefinition with particle_states found. Cannot build MDA universe.'
                 )
                 return None
-            sec_particles_group = sec_system_top.sub_systems
+            sec_particles_group = sec_system_top.get_sub_systems()
             sec_method = data.model_method[method_index] if data.model_method else None
 
         except Exception:
@@ -555,8 +555,7 @@ def archive_to_universe(
         return obj.name if obj.name is not None else obj.branch_label
 
     def _sub_objs(obj):
-        subs = obj.sub_systems
-        return subs if subs is not None else []
+        return obj.get_sub_systems()
 
     def _indices(section: SystemDefinition) -> np.ndarray:
         indices = section.particle_indices
@@ -1511,8 +1510,8 @@ def calc_molecular_rg(
 
     rg_results: list[dict[str, Any]] = []
     for molgroup in system_hierarchy:
-        for i_mol, molecule in enumerate(molgroup.sub_systems or []):
-            sec_monomer_groups = molecule.sub_systems
+        for i_mol, molecule in enumerate(molgroup.get_sub_systems()):
+            sec_monomer_groups = molecule.get_sub_systems()
             group_type = (
                 sec_monomer_groups[0].branch_label if sec_monomer_groups else None
             )

@@ -20,6 +20,7 @@ from nomad_simulations.schema_packages.model_method import ModelMethod
 from nomad_simulations.schema_packages.model_system import (
     Configuration,
     ModelSystem,
+    SubSystemEdge,
     SystemDefinition,
 )
 from nomad_simulations.schema_packages.outputs import TrajectoryOutputs
@@ -38,6 +39,11 @@ from nomad_simulations.schema_packages.workflow.molecular_dynamics import (
 # ---------------------------------------------------------------------------
 # getattr guard — regression tests for AttributeError: effective_masses
 # ---------------------------------------------------------------------------
+
+
+def _edges(children):
+    """Wrap child system definitions in subsystem edges."""
+    return [SubSystemEdge(nested_system=child) for child in children]
 
 
 def test_getattr_guard_base_model_method_effective_masses():
@@ -96,14 +102,14 @@ def _build_minimal_archive(n_atoms=3, with_ff_masses=False, with_ff_charges=Fals
     mol_group = SystemDefinition()
     mol_group.branch_label = 'SOL_group'
     mol_group.particle_indices = np.arange(n_atoms)
-    mol_group.sub_systems = [molecule]
+    mol_group.sub_systems = _edges([molecule])
 
     # Trajectory frame with positions — required so archive_to_universe does not
     # return None due to "no frames with positions".
     root_system = SystemDefinition()
     root_system.n_particles = n_atoms
     root_system.particle_states = particle_states
-    root_system.sub_systems = [mol_group]
+    root_system.sub_systems = _edges([mol_group])
 
     frame = Configuration(system_definition=root_system)
     frame.positions = np.zeros((n_atoms, 3)) * ureg.angstrom
@@ -253,16 +259,16 @@ def _build_hierarchy_archive(n_atoms, molecules):
                 particle_indices=np.array(indices),
             )
             for monomer_index, monomer_indices in enumerate(monomers):
-                monomer_group.sub_systems.append(
+                monomer_group.add_sub_system(
                     SystemDefinition(
                         name=f'monomer_{molecule_index}_{monomer_index}',
                         branch_label='monomer',
                         particle_indices=np.array(monomer_indices),
                     )
                 )
-            molecule.sub_systems.append(monomer_group)
-        group.sub_systems.append(molecule)
-    root.sub_systems.append(group)
+            molecule.add_sub_system(monomer_group)
+        group.add_sub_system(molecule)
+    root.add_sub_system(group)
     archive = EntryArchive()
     archive.data = Simulation(
         model_system=ModelSystem(
@@ -281,7 +287,9 @@ def test_archive_to_universe_interleaved_molecules_keep_particle_membership():
     )
     model_system.configurations[0].lattice_vectors = np.eye(3) * 50 * ureg.angstrom
     model_system.system_definitions[0].bond_list = np.array([[0, 2], [1, 3]])
-    for molecule in model_system.system_definitions[0].sub_systems[0].sub_systems:
+    for molecule in (
+        model_system.system_definitions[0].get_sub_systems()[0].get_sub_systems()
+    ):
         molecule.name = 'same_type'
     archive = EntryArchive.m_from_dict(archive.m_to_dict())
 

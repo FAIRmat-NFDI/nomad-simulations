@@ -8,7 +8,7 @@ Do not: rely on the schema to pick a first or last section; an unset link means 
 Reference: [Model System](../explanation/model_system/overview.md), [Normalization](normalize.md)
 
 2. Keep identity, geometry and decomposition separate.
-Do: put particle identity, periodic boundary conditions and the subsystem tree on the `SystemDefinition` (`sub_systems` for physical decomposition, `SystemDefinition -> SystemDefinition`).
+Do: put particle identity, periodic boundary conditions and the subsystem tree on the `SystemDefinition` (`sub_systems` for physical decomposition, `SystemDefinition -> SubSystemEdge -> SystemDefinition`).
 Do: put positions, velocities and the cell of each stored structure on a `Configuration`.
 Do not: repeat a system definition per configuration when the identity of the particles does not change.
 Reference: [Model System](../explanation/model_system/overview.md)

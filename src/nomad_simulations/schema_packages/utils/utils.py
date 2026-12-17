@@ -254,10 +254,11 @@ def fold_tree(
     combine: Callable[[Any, list[FoldResult]], FoldResult], node: Any
 ) -> FoldResult:
     """
-    Fold a tree of sections bottom-up along `sub_systems`.
+    Fold a tree of system definitions bottom-up along their subsystems.
 
     The children are folded first; `combine` then receives the node and the list of
-    their results, in the order of `sub_systems`, and returns the result for the node.
+    their results, in the order of `get_sub_systems()`, and returns the result for the
+    node.
     A rule that needs a value from the parent (e.g., the depth) returns a function
     that takes that value; the caller applies the root's function.
 
@@ -268,7 +269,9 @@ def fold_tree(
     Returns:
         FoldResult: The result of `combine` for the root.
     """
-    return combine(node, [fold_tree(combine, child) for child in node.sub_systems])
+    return combine(
+        node, [fold_tree(combine, child) for child in node.get_sub_systems()]
+    )
 
 
 def run_together(*rules: Callable[[Any, list], Any]) -> Callable[[Any, list], tuple]:

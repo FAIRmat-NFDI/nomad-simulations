@@ -15,11 +15,13 @@ classDiagram
     class ElectronicState
     class ModelSystem
     class Representation
+    class SubSystemEdge
     class SystemDefinition
     Representation <|-- AlternativeRepresentation
     ModelSystem *-- Configuration : configurations
     ModelSystem *-- SystemDefinition : system_definitions
     SystemDefinition *-- ElectronicState : electronic_state
+    SystemDefinition *-- SubSystemEdge : sub_systems
 ```
 
 <p class="uml-legend__title">Legend</p>

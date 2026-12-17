@@ -78,8 +78,12 @@ The `sub_systems` subsection of a system definition describes compositions where
 --8<-- "snippets/explanation/model_system/model_system/block_04.py"
 ```
 
-Parent-child relationships are defined by nesting `SystemDefinition` sections in
-`sub_systems`, not by their names, branch labels, or bonds. A subsystem's
+Parent-child relationships are defined by nesting, not by names, branch labels,
+or bonds. Each entry of `sub_systems` is a `SubSystemEdge`, the BaseSections v2
+`NestedSubSystem`, which contains the child `SystemDefinition` in `nested_system`.
+`add_sub_system()` wraps a child in such an edge, `get_sub_systems()` returns the
+children of a definition, and `get_parent_system()` the definition that contains
+it. A subsystem's
 `particle_indices` identifies its particles using zero-based indices into the
 root definition's particle order, even when the subsystem is nested several levels
 deep. These are not indices relative to its immediate parent. Subsystems have no

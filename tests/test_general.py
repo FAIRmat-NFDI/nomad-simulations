@@ -5,11 +5,17 @@ from nomad.datamodel import EntryArchive
 from nomad_simulations.schema_packages.general import Simulation
 from nomad_simulations.schema_packages.model_system import (
     ModelSystem,
+    SubSystemEdge,
     SystemDefinition,
 )
 from nomad_simulations.schema_packages.particle_state import AtomState
 
 from . import logger
+
+
+def _edges(children):
+    """Wrap child system definitions in subsystem edges."""
+    return [SubSystemEdge(nested_system=child) for child in children]
 
 
 class TestSimulation:
@@ -24,10 +30,12 @@ class TestSimulation:
             pytest.param(
                 SystemDefinition(
                     name='depth 0',
-                    sub_systems=[
-                        SystemDefinition(name='depth 1'),
-                        SystemDefinition(name='depth 1'),
-                    ],
+                    sub_systems=_edges(
+                        [
+                            SystemDefinition(name='depth 1'),
+                            SystemDefinition(name='depth 1'),
+                        ]
+                    ),
                 ),
                 [0, 1, 1],
                 id='two-children',
@@ -35,13 +43,15 @@ class TestSimulation:
             pytest.param(
                 SystemDefinition(
                     name='depth 0',
-                    sub_systems=[
-                        SystemDefinition(
-                            name='depth 1',
-                            sub_systems=[SystemDefinition(name='depth 2')],
-                        ),
-                        SystemDefinition(name='depth 1'),
-                    ],
+                    sub_systems=_edges(
+                        [
+                            SystemDefinition(
+                                name='depth 1',
+                                sub_systems=_edges([SystemDefinition(name='depth 2')]),
+                            ),
+                            SystemDefinition(name='depth 1'),
+                        ]
+                    ),
                 ),
                 [0, 1, 2, 1],
                 id='grandchild',
@@ -59,7 +69,7 @@ class TestSimulation:
         simulation = Simulation(model_system=ModelSystem(system_definitions=[system]))
         for system_parent in simulation.model_system.system_definitions:
             system_parent.branch_depth = 0
-            if len(system_parent.sub_systems) == 0:
+            if len(system_parent.get_sub_systems()) == 0:
                 continue
             simulation._set_system_branch_depth(system_parent=system_parent)
 
@@ -69,7 +79,7 @@ class TestSimulation:
         ):
             if value is None:
                 value = []
-            for system_child in system_parent.sub_systems:
+            for system_child in system_parent.get_sub_systems():
                 val = getattr(system_child, quantity_name)
                 value.append(val)
                 get_flat_depths(
@@ -204,14 +214,14 @@ class TestSimulation:
             )
             model_system_mol_group.composition_formula = custom_formulas[ctr_comp]
             ctr_comp += 1
-            model_system.sub_systems.append(model_system_mol_group)
+            model_system.add_sub_system(model_system_mol_group)
             for _ in range(n_mol):
                 # Create a branch for an individual molecule.
                 model_system_mol = SystemDefinition(branch_label=mol_label)
                 model_system_mol.branch_label = mol_label
                 model_system_mol.composition_formula = custom_formulas[ctr_comp]
                 ctr_comp += 1
-                model_system_mol_group.sub_systems.append(model_system_mol)
+                model_system_mol_group.add_sub_system(model_system_mol)
                 # Add the corresponding atoms to the global atom list (particle_states)
                 for atom_label in atom_labels:
                     if atom_label is not None:
@@ -247,12 +257,12 @@ class TestSimulation:
             for sys in systems:
                 assert sys.composition_formula == composition_formula_list[ctr_comp]
                 ctr_comp += 1
-                subsystems = sys.sub_systems
+                subsystems = sys.get_sub_systems()
                 if subsystems:
                     ctr_comp = get_system_recurs(subsystems, ctr_comp)
             return ctr_comp
 
-        _ = get_system_recurs(systems=model_system.sub_systems, ctr_comp=ctr_comp)
+        _ = get_system_recurs(systems=model_system.get_sub_systems(), ctr_comp=ctr_comp)
 
     @pytest.mark.parametrize(
         'particle_identities, expected_formula',
@@ -333,7 +343,7 @@ class TestSimulation:
     def test_composition_counts_child_names_before_branch_roles(
         self, children, expected
     ):
-        system = SystemDefinition(sub_systems=children)
+        system = SystemDefinition(sub_systems=_edges(children))
 
         assert Simulation.get_composition_formula(system) == expected
 
@@ -344,30 +354,42 @@ class TestSimulation:
                 SystemDefinition(
                     name='PEO_0',
                     branch_label='molecule',
-                    sub_systems=[
-                        SystemDefinition(
-                            name='group_CH3',
-                            branch_label='monomer_group',
-                            sub_systems=[
-                                SystemDefinition(name='CH3', branch_label='monomer')
-                                for _ in range(2)
-                            ],
-                        ),
-                        SystemDefinition(
-                            name='group_PEO_1',
-                            branch_label='monomer_group',
-                            sub_systems=[
-                                SystemDefinition(name='PEO_1', branch_label='monomer')
-                                for _ in range(3)
-                            ],
-                        ),
-                    ],
+                    sub_systems=_edges(
+                        [
+                            SystemDefinition(
+                                name='group_CH3',
+                                branch_label='monomer_group',
+                                sub_systems=_edges(
+                                    [
+                                        SystemDefinition(
+                                            name='CH3', branch_label='monomer'
+                                        )
+                                        for _ in range(2)
+                                    ]
+                                ),
+                            ),
+                            SystemDefinition(
+                                name='group_PEO_1',
+                                branch_label='monomer_group',
+                                sub_systems=_edges(
+                                    [
+                                        SystemDefinition(
+                                            name='PEO_1', branch_label='monomer'
+                                        )
+                                        for _ in range(3)
+                                    ]
+                                ),
+                            ),
+                        ]
+                    ),
                 )
             )
         group = SystemDefinition(
-            name='group_PEO_0', branch_label='molecule_group', sub_systems=molecules
+            name='group_PEO_0',
+            branch_label='molecule_group',
+            sub_systems=_edges(molecules),
         )
-        root = SystemDefinition(sub_systems=[group])
+        root = SystemDefinition(sub_systems=_edges([group]))
 
         Simulation.set_composition_formula(root)
 
@@ -375,8 +397,8 @@ class TestSimulation:
         assert group.composition_formula == 'PEO_0(2)'
         for molecule in molecules:
             assert molecule.composition_formula == 'group_CH3(1)group_PEO_1(1)'
-            assert molecule.sub_systems[0].composition_formula == 'CH3(2)'
-            assert molecule.sub_systems[1].composition_formula == 'PEO_1(3)'
+            assert molecule.get_sub_systems()[0].composition_formula == 'CH3(2)'
+            assert molecule.get_sub_systems()[1].composition_formula == 'PEO_1(3)'
         restored = SystemDefinition.m_from_dict(root.m_to_dict())
         Simulation.set_composition_formula(restored)
         assert restored.m_to_dict() == root.m_to_dict()
@@ -384,9 +406,9 @@ class TestSimulation:
     def test_custom_internal_composition_is_not_rewritten(self):
         root = SystemDefinition(
             composition_formula='Custom(1)',
-            sub_systems=[
-                SystemDefinition(name='group_PEO_0', branch_label='molecule_group')
-            ],
+            sub_systems=_edges(
+                [SystemDefinition(name='group_PEO_0', branch_label='molecule_group')]
+            ),
         )
 
         Simulation.set_composition_formula(root)

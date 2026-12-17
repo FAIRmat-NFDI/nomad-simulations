@@ -8,7 +8,7 @@ active_site = SystemDefinition(
     type='active_atom',
     particle_indices=[0, 5, 12],  # indices into the root particle order
 )
-bulk.sub_systems.append(active_site)
+bulk.add_sub_system(active_site)
 
 # The positions of the active site in one configuration
 for configuration in model_system.configurations:

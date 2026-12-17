@@ -1325,7 +1325,11 @@ class MolecularDynamicsResults(SerialWorkflowResults):
             data = archive.data
             # Use the first system definition that has sub_systems (topology).
             sec_system = next(
-                (s for s in data.model_system.system_definitions if s.sub_systems),
+                (
+                    s
+                    for s in data.model_system.system_definitions
+                    if s.get_sub_systems()
+                ),
                 None,
             )
             sec_outputs = data.outputs
@@ -1353,7 +1357,7 @@ class MolecularDynamicsResults(SerialWorkflowResults):
                 logger.warning('Universe is None, cannot calculate RGs')
                 return []
 
-            system_hierarchy = sec_system.sub_systems
+            system_hierarchy = sec_system.get_sub_systems()
             rg_results = calc_molecular_rg(self._universe, system_hierarchy)
 
             # Create workflow RG sections

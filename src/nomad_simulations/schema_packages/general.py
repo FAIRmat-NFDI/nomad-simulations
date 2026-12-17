@@ -214,7 +214,7 @@ class Simulation(BaseSimulation, Schema):
     def _set_system_branch_depth(
         self, system_parent: SystemDefinition, branch_depth: int = 0
     ):
-        for system_child in system_parent.sub_systems:
+        for system_child in system_parent.get_sub_systems():
             fold_tree(self._branch_depth_rule, system_child)(branch_depth + 1)
 
     @staticmethod
@@ -229,7 +229,7 @@ class Simulation(BaseSimulation, Schema):
             return system.composition_formula
 
         formula = None
-        subsystems = system.sub_systems
+        subsystems = system.get_sub_systems()
         # Count immediate children by name, falling back to branch labels.
         if subsystems:
             children_names = [

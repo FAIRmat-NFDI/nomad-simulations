@@ -71,12 +71,12 @@ class TestSimulationCGAndGeneric:
         for idxs, expected in zip(indices_sets, expected_leaf_formulas):
             leaf = SystemDefinition(branch_label=None)
             leaf.particle_indices = np.array(idxs, dtype=int)
-            root.sub_systems.append(leaf)
+            root.add_sub_system(leaf)
 
         sim.normalize(EntryArchive(), logger)
 
         # Verify leaf composition formulas (string comparison; order is lexicographic)
-        for leaf, expected in zip(root.sub_systems, expected_leaf_formulas):
+        for leaf, expected in zip(root.get_sub_systems(), expected_leaf_formulas):
             assert leaf.composition_formula == expected
 
 
@@ -89,7 +89,7 @@ def test_qc_atomistic_no_cell():
 
     leaf = SystemDefinition()
     leaf.particle_indices = np.array([0, 1, 2], dtype=int)
-    root.sub_systems.append(leaf)
+    root.add_sub_system(leaf)
 
     sim.normalize(EntryArchive(), logger)
     assert leaf.composition_formula == 'H(2)O(1)'
