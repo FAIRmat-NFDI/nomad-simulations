@@ -187,47 +187,46 @@ class TestKSpaceFunctionalities:
         assert check == result
 
     @pytest.mark.parametrize(
-        'model_systems_input, expected_keys',
+        'config_input, expected_keys',
         [
-            # Valid case: model_system with proper symmetry
+            # Valid case: the representative configuration of a normalized bulk system
             # SeeKpath may return more detailed k-point labels than ASE
             pytest.param('valid', ['Gamma', 'M', 'R', 'X'], id='valid'),
             # Degenerate inputs must return None instead of raising
-            pytest.param(None, None, id='no_model_system'),
-            pytest.param('empty', None, id='empty_model_system'),
-            pytest.param('non_representative', None, id='no_representative_stated'),
+            pytest.param(None, None, id='no_configuration'),
+            pytest.param(
+                'without_definition', None, id='configuration_without_system_definition'
+            ),
         ],
     )
-    def test_resolve_high_symmetry_points(self, model_systems_input, expected_keys):
+    def test_resolve_high_symmetry_points(self, config_input, expected_keys):
         """
         Test the `resolve_high_symmetry_points` method with valid and degenerate
-        `model_system` inputs.
+        configuration inputs.
 
         Note: SeeKpath (HPKOT standard) may return more detailed labels than ASE,
         e.g., distinguishing X_1, X_2 for different X-type points in the same structure.
         We test that the essential keys are present.
         """
-        if model_systems_input == 'valid':
+        if config_input == 'valid':
             # `ModelSystem.normalize()` need to extract `bulk` as a type.
             simulation = generate_k_space_simulation(
                 pbc=[True, True, True],
             )
-            model_system = simulation.model_system
             # normalize to extract symmetry
             simulation.model_system.normalize(EntryArchive(), logger)
-        elif model_systems_input == 'empty':
-            model_system = ModelSystem()
-        elif model_systems_input == 'non_representative':
-            model_system = generate_k_space_simulation(
+            config_section = simulation.model_system.representative_configuration
+        elif config_input == 'without_definition':
+            config_section = generate_k_space_simulation(
                 pbc=[True, True, True]
-            ).model_system
-            unset_representative(model_system)
+            ).model_system.representative_configuration
+            config_section.system_definition = None
         else:
-            model_system = model_systems_input
+            config_section = config_input
 
         # Testing the functionality method
         high_symmetry_points = KSpaceFunctionalities().resolve_high_symmetry_points(
-            model_system=model_system, logger=logger
+            config_section=config_section, logger=logger
         )
 
         if expected_keys is None:
@@ -371,7 +370,7 @@ class TestKSpaceFunctionalities:
         model_system = make_kpoint_model_system(atoms, bravais_lattice=bravais_lattice)
 
         high_symmetry_points = KSpaceFunctionalities().resolve_high_symmetry_points(
-            model_system=model_system, logger=logger
+            config_section=model_system.representative_configuration, logger=logger
         )
 
         assert high_symmetry_points is not None
@@ -396,7 +395,8 @@ class TestKSpaceFunctionalities:
         )
 
         high_symmetry_points = KSpaceFunctionalities().resolve_high_symmetry_points(
-            model_system=make_kpoint_model_system(atoms), logger=logger
+            config_section=make_kpoint_model_system(atoms).representative_configuration,
+            logger=logger,
         )
 
         assert high_symmetry_points is None
@@ -540,7 +540,7 @@ class TestKSpaceFunctionalities:
         model_system = make_kpoint_model_system(atoms)
 
         high_symmetry_points = KSpaceFunctionalities().resolve_high_symmetry_points(
-            model_system=model_system, logger=logger
+            config_section=model_system.representative_configuration, logger=logger
         )
 
         assert high_symmetry_points is not None
@@ -589,7 +589,7 @@ class TestKSpaceFunctionalities:
         model_system = make_kpoint_model_system(atoms)
 
         high_symmetry_points = KSpaceFunctionalities().resolve_high_symmetry_points(
-            model_system=model_system, logger=logger
+            config_section=model_system.representative_configuration, logger=logger
         )
 
         assert high_symmetry_points is not None
@@ -875,8 +875,11 @@ class TestKMesh:
         else:
             assert get_k_line_density_value == result_get_k_line_density
         # Applying method `resolve_k_line_density`
+        representative = model_system.representative_configuration
         k_line_density = k_mesh.resolve_k_line_density(
-            model_system=model_system,
+            system_definition=representative.system_definition
+            if representative is not None
+            else None,
             reciprocal_lattice_vectors=reciprocal_lattice_vectors,
             logger=logger,
         )
@@ -951,7 +954,9 @@ class TestKLinePath:
         # `KLinePath` can be understood as a `KMeshBase` section
         k_line_path = simulation.model_method[0].numerical_settings[0].k_line_path
         high_symmetry_points_values = k_line_path.resolve_high_symmetry_path_values(
-            simulation.model_system, reciprocal_lattice_vectors, logger
+            simulation.model_system.representative_configuration,
+            reciprocal_lattice_vectors,
+            logger,
         )
         assert high_symmetry_points_values == result
 

@@ -89,98 +89,58 @@ class TestTB:
         assert tb_section.resolve_type() == result
 
     @pytest.mark.parametrize(
-        'model_system, result',
+        'system_definition, result',
         [
-            pytest.param(ModelSystem(), None, id='empty_model_system'),
-            pytest.param(
-                build_tb_model_system(
-                    SystemDefinition(
-                        particle_states=[
-                            AtomState(
-                                chemical_symbol='H',
-                                electronic_state=ElectronicState(
-                                    basis_orbitals=[
-                                        SphericalSymmetryState(l_quantum_number=0)
-                                    ]
-                                ),
-                            )
-                        ],
-                        sub_systems=[
-                            SystemDefinition(type='active_atom', particle_indices=[0])
-                        ],
-                    ),
-                    representative_stated=False,
-                ),
-                None,
-                id='no_representative_stated',
-            ),
-            pytest.param(
-                build_tb_model_system(None),
-                None,
-                id='representative_without_system_definition',
-            ),
             # no `particle_states` in the system definition, so no orbitals
-            pytest.param(
-                build_tb_model_system(SystemDefinition()),
-                None,
-                id='no_particle_states',
-            ),
+            pytest.param(SystemDefinition(), None, id='no_particle_states'),
             pytest.param(
                 # no sub_systems, so can't find an 'active_atom' child
-                build_tb_model_system(SystemDefinition()),
+                SystemDefinition(),
                 None,
                 id='no_child_systems',
             ),
             pytest.param(
-                build_tb_model_system(
-                    SystemDefinition(sub_systems=[SystemDefinition(type='bulk')])
-                ),
+                SystemDefinition(sub_systems=[SystemDefinition(type='bulk')]),
                 None,
                 id='child_not_active_atom',
             ),
             # child system is 'active_atom' but references a missing index in particle_states
             pytest.param(
-                build_tb_model_system(
-                    SystemDefinition(
-                        sub_systems=[
-                            SystemDefinition(type='active_atom', particle_indices=[2])
-                        ],
-                        particle_states=[AtomState()],
-                    )
+                SystemDefinition(
+                    sub_systems=[
+                        SystemDefinition(type='active_atom', particle_indices=[2])
+                    ],
+                    particle_states=[AtomState()],
                 ),
                 [],
                 id='active_atom_index_out_of_range',
             ),
             pytest.param(
-                build_tb_model_system(
-                    SystemDefinition(
-                        particle_states=[AtomState(orbitals_state=[])],
-                        sub_systems=[
-                            SystemDefinition(type='active_atom', particle_indices=[0])
-                        ],
-                    )
+                SystemDefinition(
+                    particle_states=[AtomState(orbitals_state=[])],
+                    sub_systems=[
+                        SystemDefinition(type='active_atom', particle_indices=[0])
+                    ],
                 ),
                 [],
                 id='active_atom_without_orbitals',
             ),
             # valid case with single H atom with 1s orbital
             pytest.param(
-                build_tb_model_system(
-                    SystemDefinition(
-                        particle_states=[
-                            AtomState(
-                                chemical_symbol='H',
-                                electronic_state=ElectronicState(
-                                    basis_orbitals=[
-                                        SphericalSymmetryState(l_quantum_number=0)
-                                    ]
-                                ),
-                            )
-                        ],
-                        sub_systems=[
-                            SystemDefinition(type='active_atom', particle_indices=[0])
-                        ],
-                    )
+                SystemDefinition(
+                    particle_states=[
+                        AtomState(
+                            chemical_symbol='H',
+                            electronic_state=ElectronicState(
+                                basis_orbitals=[
+                                    SphericalSymmetryState(l_quantum_number=0)
+                                ]
+                            ),
+                        )
+                    ],
+                    sub_systems=[
+                        SystemDefinition(type='active_atom', particle_indices=[0])
+                    ],
                 ),
                 # TODO: This should be a reference to the same ElectronicState instance
                 # created above in particle_states[0].electronic_state
@@ -195,7 +155,7 @@ class TestTB:
     )
     def test_resolve_orbital_references(
         self,
-        model_system: ModelSystem,
+        system_definition: SystemDefinition,
         result: list[ElectronicState] | None,
     ):
         """
@@ -203,7 +163,7 @@ class TestTB:
         from a system definition child typed 'active_atom'.
         """
         orbitals_ref = TB().resolve_orbital_references(
-            model_system=model_system,
+            system_definition=system_definition,
             logger=logger,
         )
         if not orbitals_ref:
@@ -220,6 +180,9 @@ class TestTB:
         [
             pytest.param(TB(), 'unavailable', None, None, id='no_type_no_model_system'),
             pytest.param(Wannier(), 'Wannier', None, None, id='no_model_system'),
+            pytest.param(
+                Wannier(), 'Wannier', ModelSystem(), None, id='empty_model_system'
+            ),
             # representative system missing => no orbitals
             pytest.param(
                 Wannier(),
