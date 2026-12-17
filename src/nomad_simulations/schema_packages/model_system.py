@@ -38,7 +38,7 @@ from nomad.atomutils import Formula, get_normalized_wyckoff, search_aflow_protot
 from nomad.config import config
 from nomad.datamodel.context import Context
 from nomad.datamodel.data import ArchiveSection
-from nomad.datamodel.metainfo.basesections.v2 import System
+from nomad.datamodel.metainfo.basesections.v2 import NestedSubSystem, System
 from nomad.metainfo import (
     MEnum,
     MetainfoReferenceError,
@@ -1252,9 +1252,12 @@ class SystemDefinition(System):  # SlowVaryingModel
     `ModelSystem.normalize()` on the configuration in `representative_configuration`,
     which the parser states. If it is unset, they stay unset.
 
-    This class nests over itself (with the section proxy in `sub_systems`) to define
-    parent-child system trees. The quantities `branch_label`, `branch_depth`,
-    `particle_indices`, and `bond_list` are used to define the parent-child tree.
+    Subsystems define parent-child system trees. Each entry of `sub_systems` is a
+    `SubSystemEdge`, which contains the child system definition in `nested_system`;
+    `get_sub_systems()` and `get_parent_system()` step over these edges, and
+    `add_sub_system()` wraps a child in one. The quantities `branch_label`,
+    `branch_depth`, `particle_indices`, and `bond_list` are used to define the
+    parent-child tree.
 
     The normalization within `SystemDefinition.normalize()` proceeds in the following order:
         1. Parent System normalization
@@ -1465,7 +1468,13 @@ class SystemDefinition(System):  # SlowVaryingModel
         """,
     )
 
-    sub_systems = SubSection(sub_section=SectionProxy('SystemDefinition'), repeats=True)
+    sub_systems = SubSection(
+        sub_section=SectionProxy('SubSystemEdge'),
+        repeats=True,
+        description="""
+        The subsystems of this system definition, each contained in a `SubSystemEdge`.
+        """,
+    )
 
     def __init__(self, m_def: 'Section' = None, m_context: 'Context' = None, **kwargs):
         super().__init__(m_def, m_context, **kwargs)
@@ -1633,7 +1642,7 @@ class SystemDefinition(System):  # SlowVaryingModel
             )
             return
 
-        parent = self.m_parent
+        parent = self.get_parent_system()
         if parent.is_root_system():
             n_particles = parent.n_particles or len(parent.particle_states)
             if not n_particles:
@@ -1685,18 +1694,57 @@ class SystemDefinition(System):  # SlowVaryingModel
                 Formula(formula=''.join(atom_labels))
             )
 
-    def is_root_system(self) -> bool:
+    def get_sub_systems(self) -> list['SystemDefinition']:
         """
-        True if this node has no parent or its parent is not a SystemDefinition.
+        Return the child system definitions, stepping over the `SubSystemEdge` sections
+        in `sub_systems`. Edges without a `nested_system` are skipped.
+        """
+        return [
+            edge.nested_system
+            for edge in self.sub_systems
+            if edge.nested_system is not None
+        ]
+
+    def get_parent_system(self) -> 'SystemDefinition | None':
+        """
+        Return the system definition that contains this one, stepping over the
+        `SubSystemEdge` in between, or `None` for a root system definition.
         Prefer an ``isinstance`` check; fall back to comparing ``m_def`` to handle
         proxy/wrapper parents that still expose a SystemDefinition definition.
         """
-
         parent = self.m_parent
-        return (parent is None) or not (
+        if isinstance(parent, SubSystemEdge):
+            parent = parent.m_parent
+        if parent is not None and (
             isinstance(parent, SystemDefinition)
             or parent.m_def is SystemDefinition.m_def
-        )
+        ):
+            return parent
+        return None
+
+    def add_sub_system(
+        self, child: 'SystemDefinition', **edge: 'Any'
+    ) -> 'SystemDefinition':
+        """
+        Append `child` as a subsystem, contained in a new `SubSystemEdge`.
+
+        Args:
+            child: The child system definition.
+            **edge: Quantities of the edge, e.g. `name`.
+
+        Returns:
+            The child, so that calls can descend the tree.
+        """
+        sub_system = SubSystemEdge(**edge)
+        sub_system.nested_system = child
+        self.sub_systems.append(sub_system)
+        return child
+
+    def is_root_system(self) -> bool:
+        """
+        True if this node has no parent system definition (see `get_parent_system`).
+        """
+        return self.get_parent_system() is None
 
     def get_root_system(self) -> 'SystemDefinition':
         """
@@ -1716,7 +1764,7 @@ class SystemDefinition(System):  # SlowVaryingModel
         seen = {id(node)}
 
         while not node.is_root_system():
-            parent = node.m_parent
+            parent = node.get_parent_system()
             if parent is None:
                 break
             if id(parent) in seen:
@@ -1812,6 +1860,23 @@ class SystemDefinition(System):  # SlowVaryingModel
                     return False
 
         return True
+
+
+class SubSystemEdge(NestedSubSystem):
+    """
+    A subsystem of a `SystemDefinition`: the BaseSections v2 `NestedSubSystem` whose
+    `nested_system` contains the child system definition.
+
+    Use `SystemDefinition.add_sub_system()` to create one, and
+    `SystemDefinition.get_sub_systems()` to read the children.
+    """
+
+    nested_system = SubSection(
+        sub_section=SystemDefinition.m_def,
+        description="""
+        The child system definition.
+        """,
+    )
 
 
 class Configuration(ArchiveSection):  # FastVaryingModel
@@ -2269,7 +2334,7 @@ class ModelSystem(ArchiveSection):
         while pending:
             definition = pending.pop()
             sections.append(definition)
-            pending.extend(definition.sub_systems)
+            pending.extend(definition.get_sub_systems())
         for section in sections:
             if section.representative_configuration_index is not None:
                 unresolved.add(

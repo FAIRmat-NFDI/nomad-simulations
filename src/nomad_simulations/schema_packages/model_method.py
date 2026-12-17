@@ -1271,7 +1271,7 @@ class TB(ModelMethodElectronic):
         system_definition = representative.system_definition
 
         # If no child SystemDefinition sections exist, bail out of normalization
-        if not system_definition.sub_systems:
+        if not system_definition.get_sub_systems():
             logger.warning(
                 'No child SystemDefinition found; cannot find active_atom references.'
             )
@@ -1285,7 +1285,7 @@ class TB(ModelMethodElectronic):
         orbitals_ref: list[ElectronicState] = []
 
         # For each child in sub_systems, if type='active_atom', gather orbitals
-        for child_sys in system_definition.sub_systems:
+        for child_sys in system_definition.get_sub_systems():
             if child_sys.type != 'active_atom':
                 continue
             # if no particle_indices => skip

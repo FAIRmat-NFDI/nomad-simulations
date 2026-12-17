@@ -18,6 +18,7 @@ from nomad_simulations.schema_packages.model_system import (
     LocalSymmetry,
     ModelSystem,
     Representation,
+    SubSystemEdge,
     Symmetry,
     SystemDefinition,
 )
@@ -100,7 +101,7 @@ def _two_definitions_five_configurations() -> dict:
             model_system.configurations.append(configuration)
             sections[next(configuration_labels)] = configuration
     subsystem = SystemDefinition(particle_indices=[0])
-    sections['d0'].sub_systems.append(subsystem)
+    sections['d0'].add_sub_system(subsystem)
     sections['d0s'] = subsystem
     sections['d0'].representative_configuration = sections['c0']
     sections['d1'].representative_configuration = sections['c3']
@@ -1331,7 +1332,7 @@ def test_branch_depth_if_needed(branching):
     parent = SystemDefinition(branch_label='Parent')
     child = SystemDefinition(branch_label='Child')
     if branching:
-        parent.sub_systems.append(child)
+        parent.add_sub_system(child)
     sim = Simulation(model_system=ModelSystem(system_definitions=[parent]))
     sim._set_system_branch_depth(system_parent=parent)
     # Check if child depth is 1 if branching is True, else child doesn't exist
@@ -1353,7 +1354,7 @@ def make_water_cu_system(n_h2o: int) -> SystemDefinition:
 
     # group_H2O branch
     group = SystemDefinition(branch_label='group_H2O')
-    root.sub_systems.append(group)
+    root.add_sub_system(group)
 
     group_indices = []
     # for each water molecule
@@ -1368,12 +1369,12 @@ def make_water_cu_system(n_h2o: int) -> SystemDefinition:
             mol_indices.append(idx)
             group_indices.append(idx)
         leaf.particle_indices = mol_indices
-        group.sub_systems.append(leaf)
+        group.add_sub_system(leaf)
     group.particle_indices = group_indices
 
     # Cu leaf
     cu_leaf = SystemDefinition(branch_label='Cu')
-    root.sub_systems.append(cu_leaf)
+    root.add_sub_system(cu_leaf)
     st_cu = AtomState(chemical_symbol='Cu', atomic_number=29)
     root.particle_states.append(st_cu)
     cu_leaf.particle_indices = [len(root.particle_states) - 1]
@@ -1403,13 +1404,13 @@ def test_hierarchical_composition_and_branch_depth(n_h2o):
     # Now the root should be depth 0
     assert root.branch_depth == 0
     # Its first child (group_H2O) is depth 1
-    group = root.sub_systems[0]
+    group = root.get_sub_systems()[0]
     assert group.branch_depth == 1
     # And each water leaf is depth 2
-    for leaf in group.sub_systems:
+    for leaf in group.get_sub_systems():
         assert leaf.branch_depth == 2
     # The Cu leaf is also at depth 1
-    cu = root.sub_systems[1]
+    cu = root.get_sub_systems()[1]
     assert cu.branch_depth == 1
 
     # composition_formula checks
@@ -1418,7 +1419,7 @@ def test_hierarchical_composition_and_branch_depth(n_h2o):
     # group_H2O should read "H2O(n_h2o)"
     assert group.composition_formula == f'H2O({n_h2o})'
     # each H2O leaf should read "H(2)O(1)"
-    for leaf in group.sub_systems:
+    for leaf in group.get_sub_systems():
         assert leaf.composition_formula == 'H(2)O(1)'
     # Cu leaf should read "Cu(1)"
     assert cu.composition_formula == 'Cu(1)'
@@ -1448,7 +1449,7 @@ class TestModelSystemBondFunctions:
         # Child subsystem (middle two particles)
         child = SystemDefinition(branch_label='child')
         child.particle_indices = [1, 2]
-        root.sub_systems.append(child)
+        root.add_sub_system(child)
 
         return root
 
@@ -1458,7 +1459,7 @@ class TestModelSystemBondFunctions:
         its nested child subsystem.
         """
         root = self.make_simple_system()
-        child = root.sub_systems[0]
+        child = root.get_sub_systems()[0]
         # Root of root is itself
         assert root.get_root_system() is root
         # Root of child should be the parent root
@@ -1470,7 +1471,7 @@ class TestModelSystemBondFunctions:
         (here, only (1,2) for the child), and returns the full list at the root.
         """
         root = self.make_simple_system()
-        child = root.sub_systems[0]
+        child = root.get_sub_systems()[0]
 
         # Child bonds should include only bonds fully inside [1,2]
         bonds = child.get_bond_list()
@@ -1488,7 +1489,7 @@ class TestModelSystemBondFunctions:
         array because filtering is not possible.
         """
         root = self.make_simple_system()
-        child = root.sub_systems[0]
+        child = root.get_sub_systems()[0]
 
         # Remove particle_indices
         child.particle_indices = None
@@ -1523,7 +1524,7 @@ class TestModelSystemBondFunctions:
 
         # Start from simple root system (4 atoms, bonds: (0,1), (1,2), (2,3))
         root = self.make_simple_system()
-        child = root.sub_systems[0]  # child with particle_indices [1,2]
+        child = root.get_sub_systems()[0]  # child with particle_indices [1,2]
 
         # Case 1: Connected internally, but also bonded to outside (bond 0-1 exists)
         assert child.is_molecule() is False  # Cross-boundary bond prevents molecule
@@ -1550,7 +1551,7 @@ class TestModelSystemBondFunctions:
 
         # Single-particle subsystem should also fail (no bonds)
         single = SystemDefinition(particle_indices=[1])
-        root.sub_systems.append(single)
+        root.add_sub_system(single)
         assert single.is_molecule() is False
 
         clear_cache(root)
@@ -1561,7 +1562,7 @@ class TestModelSystemBondFunctions:
         isolated = SystemDefinition(
             branch_label='isolated', particle_indices=[3]
         )  # Single atom
-        root.sub_systems.append(isolated)
+        root.add_sub_system(isolated)
         assert isolated.is_molecule() is False
 
     @pytest.mark.parametrize(
@@ -1597,11 +1598,11 @@ class TestModelSystemBondFunctions:
 
         atomic_child = SystemDefinition()
         atomic_child.particle_indices = [0, 2]
-        root.sub_systems.append(atomic_child)
+        root.add_sub_system(atomic_child)
 
         mixed_child = SystemDefinition()
         mixed_child.particle_indices = [0, 1]
-        root.sub_systems.append(mixed_child)
+        root.add_sub_system(mixed_child)
 
         assert atomic_child.is_atomic() is True
         assert mixed_child.is_atomic() is False
@@ -1631,7 +1632,7 @@ class TestModelSystemSymbols:
             root.particle_states.append(AtomState(chemical_symbol=s))
         child = SystemDefinition()
         child.particle_indices = [3, 0, 0, 1]
-        root.sub_systems.append(child)
+        root.add_sub_system(child)
         assert child.get_symbols() == ['O', 'H', 'H', 'O']
 
     def test_symbols_child_no_indices_returns_empty(self):
@@ -1643,7 +1644,7 @@ class TestModelSystemSymbols:
             root.particle_states.append(AtomState(chemical_symbol=s))
         child = SystemDefinition()
         child.particle_indices = None
-        root.sub_systems.append(child)
+        root.add_sub_system(child)
         assert child.get_symbols() == []
 
     def test_symbols_child_out_of_range_returns_empty(self):
@@ -1656,7 +1657,7 @@ class TestModelSystemSymbols:
             root.particle_states.append(AtomState(chemical_symbol=s))
         child = SystemDefinition()
         child.particle_indices = [0, 2]  # 2 is out of range
-        root.sub_systems.append(child)
+        root.add_sub_system(child)
         assert child.get_symbols() == []
 
     def test_symbols_child_negative_index_policy(self):
@@ -1669,7 +1670,7 @@ class TestModelSystemSymbols:
             root.particle_states.append(AtomState(chemical_symbol=s))
         child = SystemDefinition()
         child.particle_indices = [-1, 0]
-        root.sub_systems.append(child)
+        root.add_sub_system(child)
         assert child.get_symbols() == []
 
     def test_symbols_nested_child_depth_two(self):
@@ -1681,9 +1682,9 @@ class TestModelSystemSymbols:
         for s in ['H', 'O', 'H', 'O', 'Cu']:
             root.particle_states.append(AtomState(chemical_symbol=s))
         mid = SystemDefinition()
-        root.sub_systems.append(mid)
+        root.add_sub_system(mid)
         leaf = SystemDefinition()
-        mid.sub_systems.append(leaf)
+        mid.add_sub_system(leaf)
         mid.particle_indices = [0, 1, 2, 3, 4]  # whole set
         leaf.particle_indices = [3, 4, 0]  # pick from root order via leaf
         assert leaf.get_symbols() == ['O', 'Cu', 'H']
@@ -1715,7 +1716,7 @@ class TestModelSystemSubsystemValidation:
         root = self._mk_root_with_particles(2)
         child = SystemDefinition()
         child.particle_indices = None
-        root.sub_systems.append(child)
+        root.add_sub_system(child)
 
         with caplog.at_level('WARNING'):
             child._validate_subsystem(logger)
@@ -1730,7 +1731,7 @@ class TestModelSystemSubsystemValidation:
         root = self._mk_root_with_particles(4)
         child = SystemDefinition()
         child.particle_indices = [0, 3]
-        root.sub_systems.append(child)
+        root.add_sub_system(child)
 
         # Should not raise
         child._validate_subsystem(logger)
@@ -1743,7 +1744,7 @@ class TestModelSystemSubsystemValidation:
         root = self._mk_root_with_particles(3)
         child = SystemDefinition()
         child.particle_indices = [-1, 1]
-        root.sub_systems.append(child)
+        root.add_sub_system(child)
 
         with pytest.raises(AssertionError):
             child._validate_subsystem(logger)
@@ -1755,7 +1756,7 @@ class TestModelSystemSubsystemValidation:
         root = self._mk_root_with_particles(3)  # valid indices: 0,1,2
         child = SystemDefinition()
         child.particle_indices = [0, 3]  # 3 is OOB
-        root.sub_systems.append(child)
+        root.add_sub_system(child)
 
         with pytest.raises(AssertionError):
             child._validate_subsystem(logger)
@@ -1772,8 +1773,8 @@ class TestModelSystemSubsystemValidation:
         # Leaf does have indices:
         leaf.particle_indices = [0]
 
-        root.sub_systems.append(mid)
-        mid.sub_systems.append(leaf)
+        root.add_sub_system(mid)
+        mid.add_sub_system(leaf)
 
         with caplog.at_level('ERROR'):
             leaf._validate_subsystem(logger)
@@ -1794,8 +1795,8 @@ class TestModelSystemSubsystemValidation:
         leaf = SystemDefinition()
         leaf.particle_indices = [2]
 
-        root.sub_systems.append(mid)
-        mid.sub_systems.append(leaf)
+        root.add_sub_system(mid)
+        mid.add_sub_system(leaf)
 
         # Should not raise
         leaf._validate_subsystem(logger)
@@ -1810,8 +1811,8 @@ class TestModelSystemSubsystemValidation:
         leaf = SystemDefinition()
         leaf.particle_indices = [2]  # not in parent subset
 
-        root.sub_systems.append(mid)
-        mid.sub_systems.append(leaf)
+        root.add_sub_system(mid)
+        mid.add_sub_system(leaf)
 
         with pytest.raises(AssertionError):
             leaf._validate_subsystem(logger)
@@ -1826,7 +1827,7 @@ class TestModelSystemSubsystemValidation:
 
         child = SystemDefinition()
         child.particle_indices = [0]
-        root.sub_systems.append(child)
+        root.add_sub_system(child)
 
         with caplog.at_level('ERROR'):
             child._validate_subsystem(logger)
@@ -1850,8 +1851,8 @@ class TestGetRootSystemCycleDetection:
         b = SystemDefinition(branch_label='B')
         c = SystemDefinition(branch_label='C')
 
-        a.sub_systems.append(b)  # sets b.m_parent = a
-        b.sub_systems.append(c)  # sets c.m_parent = b
+        a.add_sub_system(b)  # a becomes the parent system of b
+        b.add_sub_system(c)  # b becomes the parent system of c
 
         assert c.get_root_system() is a
 
@@ -1869,8 +1870,8 @@ class TestGetRootSystemCycleDetection:
         b = SystemDefinition(branch_label='B')
         c = SystemDefinition(branch_label='C')
 
-        a.sub_systems.append(b)  # b.m_parent = a
-        b.sub_systems.append(c)  # c.m_parent = b
+        a.add_sub_system(b)  # a is the parent system of b
+        b.add_sub_system(c)  # b is the parent system of c
         a.m_parent = c  # close the loop: a -> b -> c -> a
 
         with pytest.raises(RuntimeError, match='Cycle'):
@@ -1887,6 +1888,68 @@ class TestGetRootSystemCycleDetection:
 
         with pytest.raises(RuntimeError, match='Cycle'):
             b.get_root_system()
+
+
+class TestSubSystemEdge:
+    """Subsystems are contained in `SubSystemEdge` sections."""
+
+    def test_add_sub_system_wraps_and_returns_the_child(self):
+        root = SystemDefinition(name='root')
+        child = SystemDefinition(name='child')
+
+        result = root.add_sub_system(child, name='edge')
+
+        assert result is child
+        assert isinstance(child.m_parent, SubSystemEdge)
+        assert child.m_parent.name == 'edge'
+        assert [c.name for c in root.get_sub_systems()] == ['child']
+
+    def test_get_sub_systems_skips_an_edge_without_child(self):
+        root = SystemDefinition(sub_systems=[SubSystemEdge(name='empty')])
+
+        assert root.get_sub_systems() == []
+
+    @pytest.mark.parametrize(
+        'node_name, expected_parent',
+        [
+            pytest.param('root', None, id='root'),
+            pytest.param('middle', 'root', id='one-level'),
+            pytest.param('leaf', 'middle', id='two-levels'),
+        ],
+    )
+    def test_get_parent_system_steps_over_the_edge(
+        self, node_name: str, expected_parent: str | None
+    ):
+        root = SystemDefinition(name='root')
+        middle = root.add_sub_system(SystemDefinition(name='middle'))
+        leaf = middle.add_sub_system(SystemDefinition(name='leaf'))
+        node = {'root': root, 'middle': middle, 'leaf': leaf}[node_name]
+
+        parent = node.get_parent_system()
+
+        assert (parent.name if parent is not None else None) == expected_parent
+
+    def test_normalize_keeps_the_v2_reference_to_the_child(self):
+        root = SystemDefinition(name='root')
+        child = root.add_sub_system(SystemDefinition(name='child'))
+        edge = root.sub_systems[0]
+
+        edge.normalize(EntryArchive(), logger)
+
+        assert edge.system is child
+
+    def test_round_trip_keeps_the_parent_chain(self):
+        root = SystemDefinition(name='root')
+        root.add_sub_system(SystemDefinition(name='middle')).add_sub_system(
+            SystemDefinition(name='leaf')
+        )
+
+        restored = SystemDefinition.m_from_dict(root.m_to_dict())
+        leaf = restored.get_sub_systems()[0].get_sub_systems()[0]
+
+        assert leaf.name == 'leaf'
+        assert leaf.get_parent_system().name == 'middle'
+        assert leaf.get_root_system() is restored
 
 
 def test_wyckoff_sites_property():
