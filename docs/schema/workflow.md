@@ -92,7 +92,7 @@ classDiagram
 
 | Quantity | Type | Description |
 |---|---|---|
-| `initial_system` | Reference | Reference to the input model_system. |
+| `initial_system` | Reference | Reference to the input configuration. |
 | `initial_method` | Reference | Reference to the input model_method. |
 
 ### `SimulationWorkflowMethod`

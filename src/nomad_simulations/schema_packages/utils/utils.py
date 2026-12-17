@@ -4,7 +4,7 @@ import functools
 import inspect
 from collections import Counter
 from math import factorial
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, TypeVar
 
 from nomad.datamodel.data import ArchiveSection
 from nomad.utils import get_logger
@@ -65,6 +65,65 @@ def log(
     return _log(function) if function is not None else _log
 
 
+def get_related_section(
+    section: ArchiveSection,
+    path: str,
+    logger: BoundLogger,
+    index: int = 0,
+    warn_if_missing: bool = False,
+) -> ArchiveSection | None:
+    """
+    Gets a section related to `section` by following `path`, an `m_xpath` expression
+    relative to `section` (e.g., `'m_parent.electronic_eigenvalues'` for a sibling, or
+    `'m_parent.model_system_ref'` for a reference held by the parent). The path names
+    where the related section sits in the layout, so a change of layout changes only
+    the path at the call site.
+
+    If the path resolves to a list, the element `index` of that list is returned.
+    Results, including `None`, are cached in `section.m_cache` per path and index.
+
+    Args:
+        section (ArchiveSection): The section the path starts from.
+        path (str): The `m_xpath` expression relative to `section`.
+        logger (BoundLogger): The logger to log messages.
+        index (int): The element to return if the path resolves to a list.
+        warn_if_missing (bool): If True, log an out-of-range `index` as a warning. If
+            False (default), log it as a debug message, for related sections that may
+            legitimately be absent.
+
+    Returns:
+        ArchiveSection | None: The related section. `None` if `path` is empty (logged
+        as a warning), if `index` is out of range (logged as a warning or a debug
+        message, see `warn_if_missing`), or if nothing is found at `path` (not logged).
+    """
+    if not path:
+        logger.warning('The path to the related section is empty.')
+        return None
+
+    cache_key = f'_related_{path}_{index}'
+    if cache_key in section.m_cache:
+        return section.m_cache[cache_key]
+
+    related = section.m_xpath(path, dict=False)
+    result = related
+    if isinstance(related, list):
+        result = None
+        if index < len(related):
+            result = related[index]
+        else:
+            log_method = logger.warning if warn_if_missing else logger.debug
+            log_method(
+                'The index %s of the related section "%s" is out of range '
+                '(length: %s).',
+                index,
+                path,
+                len(related),
+            )
+
+    section.m_cache[cache_key] = result
+    return result
+
+
 def get_sibling_section(
     section: ArchiveSection,
     sibling_section_name: str,
@@ -73,64 +132,30 @@ def get_sibling_section(
     warn_if_missing: bool = False,
 ) -> ArchiveSection | None:
     """
-    Gets the sibling section of a section by performing a seesaw move by going to the parent
-    of the section and then going down to the sibling section. This is used, e.g., to get
-    the `AtomicCell` section from the `Symmetry` section and by passing through the `ModelSystem`.
-
-    Example of the sections structure:
-
-        parent_section
-          |__ section
-          |__ sibling_section
-
-
-    If the sibling_section is a list, it returns the element `index_sibling` of that list. If
-    the sibling_section is a single section, it returns the sibling_section itself.
-
-    Results are cached in section.m_cache to avoid repeated XPath traversals.
+    Gets the sibling section `sibling_section_name` of `section`, i.e., the related
+    section at the path `'m_parent.<sibling_section_name>'`. See `get_related_section`.
 
     Args:
-        section (ArchiveSection): The section to check for its parent and retrieve the sibling_section.
-        sibling_section (str): The name of the sibling_section to retrieve from the parent.
-        index_sibling (int): The index of the sibling_section to retrieve if it is a list.
+        section (ArchiveSection): The section whose sibling is retrieved.
+        sibling_section_name (str): The name of the sibling in the parent of `section`.
         logger (BoundLogger): The logger to log messages.
-        warn_if_missing (bool): If True, log missing siblings as warnings. If False (default),
-            log as debug messages. Use False for optional siblings that may legitimately be absent.
+        index_sibling (int): The element to return if the sibling is a list.
+        warn_if_missing (bool): See `get_related_section`.
 
     Returns:
-        sibling_section (ArchiveSection): The sibling_section to be returned.
+        ArchiveSection | None: The sibling section, or `None` as in
+        `get_related_section`; an empty `sibling_section_name` is logged as a warning.
     """
     if not sibling_section_name:
         logger.warning('The sibling_section_name is empty.')
         return None
-
-    # Check cache first
-    cache_key = f'_sibling_{sibling_section_name}_{index_sibling}'
-    if cache_key in section.m_cache:
-        return section.m_cache[cache_key]
-
-    # Perform lookup if not cached
-    sibling_section = section.m_xpath(f'm_parent.{sibling_section_name}', dict=False)
-
-    # If the sibling_section is a list, return the element `index_sibling` of that list
-    result = None
-    if isinstance(sibling_section, list):
-        if index_sibling >= len(sibling_section):
-            # Use debug level for optional siblings (default), warning for required ones
-            log_msg = f'The index {index_sibling} of sibling_section "{sibling_section_name}" is out of range (length: {len(sibling_section)}).'
-            if warn_if_missing:
-                logger.warning(log_msg)
-            else:
-                logger.debug(log_msg)
-            result = None
-        else:
-            result = sibling_section[index_sibling]
-    else:
-        result = sibling_section
-
-    # Cache the result (including None to avoid repeated failed lookups)
-    section.m_cache[cache_key] = result
-    return result
+    return get_related_section(
+        section,
+        f'm_parent.{sibling_section_name}',
+        logger,
+        index=index_sibling,
+        warn_if_missing=warn_if_missing,
+    )
 
 
 # ? Check if this utils deserves its own file after extending it
@@ -220,6 +245,54 @@ def get_composition(children_names: list[str]) -> str | None:
         for name in sorted(counts, key=lambda s: (s.casefold(), s))
     ]
     return ''.join(parts) if parts else None
+
+
+FoldResult = TypeVar('FoldResult')
+
+
+def fold_tree(
+    combine: Callable[[Any, list[FoldResult]], FoldResult], node: Any
+) -> FoldResult:
+    """
+    Fold a tree of sections bottom-up along `sub_systems`.
+
+    The children are folded first; `combine` then receives the node and the list of
+    their results, in the order of `sub_systems`, and returns the result for the node.
+    A rule that needs a value from the parent (e.g., the depth) returns a function
+    that takes that value; the caller applies the root's function.
+
+    Args:
+        combine (Callable): The rule for one node, given the node and its children's results.
+        node (Any): The root of the tree. Cycles are not detected here.
+
+    Returns:
+        FoldResult: The result of `combine` for the root.
+    """
+    return combine(node, [fold_tree(combine, child) for child in node.sub_systems])
+
+
+def run_together(*rules: Callable[[Any, list], Any]) -> Callable[[Any, list], tuple]:
+    """
+    Combine several `fold_tree` rules into one, so that a single traversal runs all of
+    them.
+
+    Each rule keeps its own result: for every node, rule `i` receives only the `i`-th
+    entry of each child's result tuple.
+
+    Args:
+        *rules (Callable): The rules to run, each with the signature `combine` has in
+            `fold_tree`.
+
+    Returns:
+        Callable: A rule whose result is the tuple of the results of `rules`.
+    """
+
+    def combined(node: Any, children: list[tuple]) -> tuple:
+        return tuple(
+            rule(node, [child[i] for child in children]) for i, rule in enumerate(rules)
+        )
+
+    return combined
 
 
 def catch_not_implemented(func: Callable) -> Callable:

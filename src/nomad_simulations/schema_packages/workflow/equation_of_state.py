@@ -176,12 +176,12 @@ class EquationOfStateResults(SimulationWorkflowResults):
         if self.volumes is None:
             try:
                 volumes = []
-                for system in archive.data.model_system:
+                model_system = archive.data.model_system
+                configurations = model_system.configurations if model_system else []
+                for config in configurations:
                     lattice_vectors = None
-                    for cell in system.representations:
-                        if cell.lattice_vectors is not None:
-                            lattice_vectors = cell.lattice_vectors.to('m').magnitude
-                            break
+                    if config.lattice_vectors is not None:
+                        lattice_vectors = config.lattice_vectors.to('m').magnitude
                     volumes.append(get_volume(lattice_vectors))
                 if volumes:
                     self.volumes = volumes

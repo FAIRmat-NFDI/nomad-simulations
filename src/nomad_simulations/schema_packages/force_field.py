@@ -1263,7 +1263,8 @@ class ParticleParameters(ArchiveSection):
         description="""
         References to the `ParticleState` instances assigned this particle type.
         Resolved by `ParticleParametersContainer.normalize()` from `particle_type`
-        matching against `ParticleState.label` in the representative `ModelSystem`.
+        matching against `ParticleState.label` in the system definition of the
+        representative configuration.
         """,
     )
 
@@ -1320,7 +1321,7 @@ class ParticleParametersContainer(NumericalSettings):
     def normalize(self, archive, logger) -> None:
         super().normalize(archive, logger)
         try:
-            particle_states = archive.data.model_system[-1].particle_states
+            particle_states = archive.data.model_system.representative_configuration.system_definition.particle_states
         except (AttributeError, IndexError, TypeError):
             logger.error(
                 'Unable to resolve ParticleParameters.species_scope references, '

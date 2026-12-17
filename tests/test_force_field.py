@@ -36,7 +36,11 @@ from nomad_simulations.schema_packages.force_field import (
     UreyBradleyAngle,
 )
 from nomad_simulations.schema_packages.general import Simulation
-from nomad_simulations.schema_packages.model_system import ModelSystem
+from nomad_simulations.schema_packages.model_system import (
+    Configuration,
+    ModelSystem,
+    SystemDefinition,
+)
 from nomad_simulations.schema_packages.particle_state import AtomState
 
 # from structlog.stdlib import BoundLogger
@@ -1111,24 +1115,28 @@ class TestParticleParametersContainer:
     def test_normalize_resolves_species_scope_from_archive(self):
         """species_scope is populated by matching particle_type against AtomState.label.
 
-        A decoy ModelSystem at index 0 holds different labels so the test fails
-        if normalize() uses model_system[0] instead of model_system[-1].
+        A decoy SystemDefinition and Configuration at index 0 hold different labels so
+        the test fails if normalize() uses index 0 instead of the representative
+        configuration's system definition.
         """
         decoy_ps = AtomState(label='DECOY')
-        ms_decoy = ModelSystem()
+        ms_decoy = SystemDefinition()
         ms_decoy.particle_states = [decoy_ps]
 
         ps_o = AtomState(label='OW')
         ps_h1 = AtomState(label='HW')
         ps_h2 = AtomState(label='HW')
-        ms = ModelSystem()
+        ms = SystemDefinition()
         ms.particle_states = [ps_o, ps_h1, ps_h2]
 
+        config_decoy = Configuration(system_definition=ms_decoy)
+        config = Configuration(system_definition=ms)
         simulation = Simulation()
-        simulation.model_system = [
-            ms_decoy,
-            ms,
-        ]  # ms is last, selected by model_system[-1]
+        simulation.model_system = ModelSystem(
+            system_definitions=[ms_decoy, ms],
+            configurations=[config_decoy, config],
+            representative_configuration=config,
+        )  # ms is selected through the representative configuration
         archive = EntryArchive()
         archive.data = simulation
 
@@ -1148,10 +1156,15 @@ class TestParticleParametersContainer:
     def test_normalize_species_scope_empty_when_no_match(self):
         """species_scope stays empty when particle_type matches no AtomState.label."""
         ps_o = AtomState(label='OW')
-        ms = ModelSystem()
+        ms = SystemDefinition()
         ms.particle_states = [ps_o]
+        config = Configuration(system_definition=ms)
         simulation = Simulation()
-        simulation.model_system.append(ms)
+        simulation.model_system = ModelSystem(
+            system_definitions=[ms],
+            configurations=[config],
+            representative_configuration=config,
+        )
         archive = EntryArchive()
         archive.data = simulation
 

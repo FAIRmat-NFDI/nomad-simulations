@@ -6,16 +6,22 @@ if TYPE_CHECKING:
     from nomad.datamodel.datamodel import EntryArchive
     from structlog.stdlib import BoundLogger
 
-import numpy as np
 from nomad.config import config
 from nomad.datamodel.data import Schema
 from nomad.datamodel.metainfo.basesections import Activity, Entity
 from nomad.metainfo import Quantity, SchemaPackage, Section, SubSection
 
 from nomad_simulations.schema_packages.model_method import ModelMethod
-from nomad_simulations.schema_packages.model_system import ModelSystem
+from nomad_simulations.schema_packages.model_system import (
+    ModelSystem,
+    SystemDefinition,
+)
 from nomad_simulations.schema_packages.outputs import Outputs
-from nomad_simulations.schema_packages.utils import get_composition, log
+from nomad_simulations.schema_packages.utils import (
+    fold_tree,
+    get_composition,
+    run_together,
+)
 
 from .common import SimulationTime
 
@@ -174,30 +180,45 @@ class Simulation(BaseSimulation, Schema):
         - computation
     """
 
-    representative_system_index = Quantity(
-        type=np.int32,
-        description="""
-        The index of the "representative system" in the `model_system` list.
-        """,
-    )
-
-    model_system = SubSection(sub_section=ModelSystem.m_def, repeats=True)
+    model_system = SubSection(sub_section=ModelSystem.m_def)
 
     model_method = SubSection(sub_section=ModelMethod.m_def, repeats=True)
 
     outputs = SubSection(sub_section=Outputs.m_def, repeats=True)
 
-    def _set_system_branch_depth(
-        self, system_parent: ModelSystem, branch_depth: int = 0
-    ):
-        for system_child in system_parent.sub_systems:
-            system_child.branch_depth = branch_depth + 1
-            self._set_system_branch_depth(
-                system_parent=system_child, branch_depth=branch_depth + 1
-            )
+    @staticmethod
+    def _branch_depth_rule(
+        system: SystemDefinition, set_children_depths: list['Callable[[int], None]']
+    ) -> 'Callable[[int], None]':
+        """
+        `fold_tree` rule for `branch_depth`. The depth comes from the parent, so the
+        rule returns a function that sets the depth of `system` and passes it on to the
+        children, increased by one.
+        """
+
+        def set_depth(depth: int) -> None:
+            system.branch_depth = depth
+            for set_child_depth in set_children_depths:
+                set_child_depth(depth + 1)
+
+        return set_depth
 
     @staticmethod
-    def get_composition_formula(system: ModelSystem) -> str | None:
+    def _composition_formula_rule(system: SystemDefinition, _children: list) -> None:
+        """
+        `fold_tree` rule for `composition_formula`. The formula of a node reads only the
+        node and the names of its children, not the children's results.
+        """
+        system.composition_formula = Simulation.get_composition_formula(system)
+
+    def _set_system_branch_depth(
+        self, system_parent: SystemDefinition, branch_depth: int = 0
+    ):
+        for system_child in system_parent.sub_systems:
+            fold_tree(self._branch_depth_rule, system_child)(branch_depth + 1)
+
+    @staticmethod
+    def get_composition_formula(system: SystemDefinition) -> str | None:
         """Return a supplied composition or count immediate child names.
 
         Unnamed children use branch labels. Leaves and systems whose children
@@ -234,7 +255,7 @@ class Simulation(BaseSimulation, Schema):
         return formula
 
     @staticmethod
-    def set_composition_formula(system_parent: ModelSystem) -> None:
+    def set_composition_formula(system_parent: SystemDefinition) -> None:
         """
         Determine and set the composition_formula for `system_parent` and all descendants.
 
@@ -252,94 +273,17 @@ class Simulation(BaseSimulation, Schema):
 
         Args:
         ----
-            system_parent (ModelSystem): The upper-most level of the system hierarchy to consider.
+            system_parent (SystemDefinition): The upper-most level of the system hierarchy to consider.
 
         """
-        system_parent.composition_formula = Simulation.get_composition_formula(
-            system_parent
-        )
-        for child in system_parent.sub_systems:
-            Simulation.set_composition_formula(system_parent=child)
-
-    @log
-    def _validate_and_set_representative_system(self) -> None:
-        """
-        Ensure exactly one representative `ModelSystem` exists in `self.model_system`,
-        and update `self.representative_system_index` to point to it.
-
-        Behavior
-        --------
-        - **Zero representatives:** Mark the *last* item in `self.model_system` as
-        representative and set `self.representative_system_index = -1`
-        (Python’s negative index for the last element).
-        - **Multiple representatives:** Log a warning, demote all, then keep the
-        *last* representative encountered. Store its (non-negative) index in
-        `self.representative_system_index`.
-        - **Exactly one representative:** Leave flags as is and set
-        `self.representative_system_index` to that item’s index.
-
-        Side Effects
-        ------------
-        - Mutates `is_representative` on elements of `self.model_system`.
-        - Sets `self.representative_system_index`.
-        - Emits a warning if multiple representatives are found.
-
-        Requirements / Notes
-        --------------------
-        - Assumes `self.model_system` is **non-empty**. If it can be empty in your
-        context, guard against `IndexError` before calling or extend this method
-        to handle the empty case explicitly.
-        - In case of multiple or no representatives, the last one in the list is taken
-        since it is common that the list of model systems links to some serial workflow,
-        e.g., Geometry Optimization or Molecular Dynamics.
-        - Runs in O(n) over the number of systems.
-
-        Returns
-        -------
-        None
-        """
-        # TODO consider adding programmatic enforcement of model_system natural ordering
-        logger = self._validate_and_set_representative_system.__annotations__['logger']
-
-        if not self.model_system:
-            logger.error('No system information reported.')
-            return
-
-        # indices of representative systems
-        rep_idx = [i for i, ms in enumerate(self.model_system) if ms.is_representative]
-
-        if len(rep_idx) == 0:
-            self.model_system[-1].is_representative = True
-            self.representative_system_index = -1
-
-            # - Singleton: store concrete index 0
-            # - Multi-system: keep sentinel -1 ("last element")
-            if len(self.model_system) == 1:
-                self.representative_system_index = 0
-            else:
-                self.representative_system_index = -1
-
-        elif len(rep_idx) > 1:
-            logger.warning(
-                'Multiple representative systems found, one allowed.'
-                ' Will use the last `ModelSystem` found.'
-            )
-            for idx in rep_idx:
-                self.model_system[idx].is_representative = False
-            self.model_system[rep_idx[-1]].is_representative = True
-            self.representative_system_index = rep_idx[-1]
-        else:  ## len(rep_idx) == 1
-            self.representative_system_index = rep_idx[0]
+        fold_tree(Simulation._composition_formula_rule, system_parent)
 
     # TODO enumerate normalization steps relevant to rep system in docstring
     def normalize(self, archive: 'EntryArchive', logger: 'BoundLogger') -> None:
         """
 
         Normalize the `Simulation` section:
-        - Validate and set the representative system.
-            - Certain normalization steps are only applied to the representative system to avoid redundancy.
-            - The representative system is used to power some downstream tools.
-            - The representative system should be the primary source of information for the user.
+        - Set the `branch_depth` and `composition_formula` of every system definition tree.
 
         Args:
             archive (EntryArchive): _description_
@@ -347,17 +291,16 @@ class Simulation(BaseSimulation, Schema):
         """
         super(Schema, self).normalize(archive, logger)
 
-        # Validate that there is exactly one representative system and set the index
-        self._validate_and_set_representative_system()
-
-        # Setting up the `branch_depth` in the parent-child tree
-        for system_parent in self.model_system:
+        # Set `composition_formula` and `branch_depth` of each tree in one traversal
+        if self.model_system is None:
+            return
+        for system_parent in self.model_system.system_definitions:
             _ = system_parent.get_root_system()  # ensure no cycles in the tree
-            system_parent.branch_depth = 0
-            self.set_composition_formula(system_parent=system_parent)
-            if len(system_parent.sub_systems) == 0:
-                continue
-            self._set_system_branch_depth(system_parent=system_parent)
+            _, set_depth = fold_tree(
+                run_together(self._composition_formula_rule, self._branch_depth_rule),
+                system_parent,
+            )
+            set_depth(0)
 
 
 m_package.__init_metainfo__()

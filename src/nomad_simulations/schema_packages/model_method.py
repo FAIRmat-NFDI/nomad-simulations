@@ -1212,7 +1212,7 @@ class TB(ModelMethodElectronic):
         type=ElectronicState,
         shape=['n_orbitals_per_atom'],
         description="""
-        References to the `ElectronicState` that contain system's the orbitals (with a mapping to each atom) relevant for the `TB` model. This quantity is resolved from normalization when the active atoms sub-systems `model_system.model_system[*]`
+        References to the `ElectronicState` that contain system's the orbitals (with a mapping to each atom) relevant for the `TB` model. This quantity is resolved from normalization when the active atoms sub-systems `model_system.system_definitions[*].sub_systems[*]`
         are populated.
 
         The relevant orbitals for the TB model are the `'pz'` ones for each `'C'` atom. Then, we define:
@@ -1245,53 +1245,47 @@ class TB(ModelMethodElectronic):
 
     def resolve_orbital_references(
         self,
-        model_systems: list[ModelSystem],
+        model_system: ModelSystem,
         logger: 'BoundLogger',
-        model_index: int = -1,
     ) -> list[ElectronicState] | None:
         """
-        Resolves references to the `ElectronicState` sections from the top-level `ModelSystem`
-        that has child system(s) typed 'active_atom'. This uses the new design:
+        Resolves references to the `ElectronicState` sections from the system definition of the
+        representative configuration of a `ModelSystem`, when it has child system(s) typed
+        'active_atom'. This uses the new design:
 
-        - The parent ModelSystem stores per-atom data in `particle_states`.
+        - The parent SystemDefinition stores per-atom data in `particle_states`.
         - The child system(s) typed 'active_atom' list indices in `particle_indices`.
         - We gather `ElectronicState` from each relevant particle_states entry.
 
         Args:
-            model_systems (list[ModelSystem]): The list of `ModelSystem` sections.
+            model_system (ModelSystem): The `ModelSystem` section.
             logger (BoundLogger): The logger to log messages.
-            model_index (int, optional): The ModelSystem index to use. Defaults to -1 (the last).
 
         Returns:
             `list[ElectronicState] | None`: The resolved references to the `ElectronicState` sections.
         """
-        # Check that the requested ModelSystem exists
-        try:
-            model_system = model_systems[model_index]
-        except IndexError:
-            logger.warning('No ModelSystem at index %s.', model_index)
+        # Without a stated representative configuration and its system definition, bail out of normalization
+        representative = model_system.representative_configuration
+        if representative is None or representative.system_definition is None:
             return None
+        system_definition = representative.system_definition
 
-        # If the system is not representative, bail out of normalization
-        if not model_system.is_representative:
-            return None
-
-        # If no child ModelSystem sections exist, bail out of normalization
-        if not model_system.sub_systems:
+        # If no child SystemDefinition sections exist, bail out of normalization
+        if not system_definition.sub_systems:
             logger.warning(
-                'No child ModelSystem found; cannot find active_atom references.'
+                'No child SystemDefinition found; cannot find active_atom references.'
             )
             return None
 
         #  If no particle_states are present at the top level, we have no orbitals
-        if not model_system.particle_states:
-            logger.warning('No particle_states in the parent ModelSystem.')
+        if not system_definition.particle_states:
+            logger.warning('No particle_states in the parent SystemDefinition.')
             return None
 
         orbitals_ref: list[ElectronicState] = []
 
         # For each child in sub_systems, if type='active_atom', gather orbitals
-        for child_sys in model_system.sub_systems:
+        for child_sys in system_definition.sub_systems:
             if child_sys.type != 'active_atom':
                 continue
             # if no particle_indices => skip
@@ -1306,12 +1300,12 @@ class TB(ModelMethodElectronic):
 
             # For each index in child_sys.particle_indices => fetch from parent’s particle_states
             for idx in child_sys.particle_indices:
-                if idx < 0 or idx >= len(model_system.particle_states):
+                if idx < 0 or idx >= len(system_definition.particle_states):
                     logger.warning(
                         'Particle index %s out of range for particle_states.', idx
                     )
                     continue
-                active_atom_state = model_system.particle_states[idx]
+                active_atom_state = system_definition.particle_states[idx]
 
                 # If no orbitals_state => skip
                 if not active_atom_state.electronic_state:
@@ -1335,15 +1329,14 @@ class TB(ModelMethodElectronic):
         self.type = self.resolve_type()
 
         # Resolve `orbitals_ref` from the info in the child `ModelSystem` section and the `ElectronicState` sections
-        model_systems = self.m_xpath('m_parent.model_system', dict=False)
-        if model_systems is None:
+        model_system = self.m_xpath('m_parent.model_system', dict=False)
+        if model_system is None:
             logger.warning(
                 'Could not find the `ModelSystem` sections. References to `ElectronicState` will not be resolved.'
             )
             return
-        # This normalization only considers the last `ModelSystem` (default `model_index` argument set to -1)
         orbitals_ref = self.resolve_orbital_references(
-            model_systems=model_systems, logger=logger
+            model_system=model_system, logger=logger
         )
         if orbitals_ref is not None and len(orbitals_ref) > 0 and not self.orbitals_ref:
             self.n_orbitals_per_atom = len(orbitals_ref)

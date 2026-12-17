@@ -17,7 +17,11 @@ from nomad_simulations.schema_packages.force_field import (
 )
 from nomad_simulations.schema_packages.general import Simulation
 from nomad_simulations.schema_packages.model_method import ModelMethod
-from nomad_simulations.schema_packages.model_system import ModelSystem
+from nomad_simulations.schema_packages.model_system import (
+    Configuration,
+    ModelSystem,
+    SystemDefinition,
+)
 from nomad_simulations.schema_packages.outputs import TrajectoryOutputs
 from nomad_simulations.schema_packages.particle_state import AtomState, CGBeadState
 from nomad_simulations.schema_packages.utils.molecular_dynamics import (
@@ -62,9 +66,12 @@ def _build_minimal_archive(n_atoms=3, with_ff_masses=False, with_ff_charges=Fals
 
     The archive has:
       - archive.data (Simulation)
-      - archive.data.model_system[0] with n_particles and particle_states
-      - archive.data.model_system[0].sub_systems (one molecule group containing
-        one molecule, which is its own residue)
+      - archive.data.model_system.system_definitions[0] with n_particles and
+        particle_states
+      - archive.data.model_system.system_definitions[0].sub_systems (one molecule
+        group containing one molecule, which is its own residue)
+      - archive.data.model_system.configurations[0] with positions, referencing
+        that system definition
       - archive.data.model_method[-1] — ForceField if with_ff_* flags set,
         otherwise plain ModelMethod
       - archive.data.outputs = [] (empty, so system_times is [])
@@ -82,24 +89,24 @@ def _build_minimal_archive(n_atoms=3, with_ff_masses=False, with_ff_charges=Fals
 
     # archive_to_universe expects: molecule_groups -> molecules -> (optional monomers).
     # A molecule with no sub_systems is treated as its own residue.
-    molecule = ModelSystem()
+    molecule = SystemDefinition()
     molecule.branch_label = 'SOL'
     molecule.particle_indices = np.arange(n_atoms)
 
-    mol_group = ModelSystem()
+    mol_group = SystemDefinition()
     mol_group.branch_label = 'SOL_group'
     mol_group.particle_indices = np.arange(n_atoms)
     mol_group.sub_systems = [molecule]
 
     # Trajectory frame with positions — required so archive_to_universe does not
     # return None due to "no frames with positions".
-    frame = ModelSystem()
-    frame.positions = np.zeros((n_atoms, 3)) * ureg.angstrom
-
-    root_system = ModelSystem()
+    root_system = SystemDefinition()
     root_system.n_particles = n_atoms
     root_system.particle_states = particle_states
     root_system.sub_systems = [mol_group]
+
+    frame = Configuration(system_definition=root_system)
+    frame.positions = np.zeros((n_atoms, 3)) * ureg.angstrom
 
     # Method
     if with_ff_masses or with_ff_charges:
@@ -122,8 +129,9 @@ def _build_minimal_archive(n_atoms=3, with_ff_masses=False, with_ff_charges=Fals
         method = ModelMethod()
 
     sim = Simulation()
-    sim.model_system = [root_system, frame]
-    sim.representative_system_index = 0
+    sim.model_system = ModelSystem(
+        system_definitions=[root_system], configurations=[frame]
+    )
     sim.model_method = [method]
 
     archive = EntryArchive()
@@ -176,18 +184,18 @@ def test_archive_to_universe_charges_zero_fallback():
 
 
 def test_archive_to_universe_topology_not_at_index_0():
-    """Topology is found by particle_states search even when not at model_system[0]."""
+    """Topology is found by particle_states search even when not at system_definitions[0]."""
     archive = _build_minimal_archive(
         n_atoms=3, with_ff_masses=False, with_ff_charges=False
     )
-    # Prepend a bare positional frame (no particle_states) so topology is at index 1.
+    # Prepend a bare system definition (no particle_states) so topology is at index 1.
     # Metainfo lists only support append, so rebuild the list.
-    bare_frame = ModelSystem()
-    bare_frame.positions = np.zeros((3, 3)) * ureg.angstrom
-    original = list(archive.data.model_system)
-    archive.data.model_system = []
-    for ms in [bare_frame] + original:
-        archive.data.model_system.append(ms)
+    bare_definition = SystemDefinition()
+    model_system = archive.data.model_system
+    original = list(model_system.system_definitions)
+    model_system.system_definitions = []
+    for definition in [bare_definition] + original:
+        model_system.system_definitions.append(definition)
 
     universe = archive_to_universe(archive)
     if universe is None:
@@ -219,33 +227,34 @@ def test_archive_to_universe_base_model_method_no_attribute_error():
 
 def _build_hierarchy_archive(n_atoms, molecules):
     """Create a one-frame archive from molecule and optional monomer index lists."""
-    root = ModelSystem(
-        n_particles=n_atoms,
+    root = SystemDefinition(n_particles=n_atoms)
+    configuration = Configuration(
+        system_definition=root,
         positions=np.zeros((n_atoms, 3)) * ureg.angstrom,
     )
     root.particle_states = [
         AtomState(chemical_symbol='H', label='H') for _ in range(n_atoms)
     ]
-    group = ModelSystem(
+    group = SystemDefinition(
         name='group',
         branch_label='molecule_group',
         particle_indices=np.arange(n_atoms),
     )
     for molecule_index, (indices, monomers) in enumerate(molecules):
-        molecule = ModelSystem(
+        molecule = SystemDefinition(
             name=f'molecule_{molecule_index}',
             branch_label='molecule',
             particle_indices=np.array(indices),
         )
         if monomers:
-            monomer_group = ModelSystem(
+            monomer_group = SystemDefinition(
                 name=f'monomer_group_{molecule_index}',
                 branch_label='monomer_group',
                 particle_indices=np.array(indices),
             )
             for monomer_index, monomer_indices in enumerate(monomers):
                 monomer_group.sub_systems.append(
-                    ModelSystem(
+                    SystemDefinition(
                         name=f'monomer_{molecule_index}_{monomer_index}',
                         branch_label='monomer',
                         particle_indices=np.array(monomer_indices),
@@ -255,18 +264,24 @@ def _build_hierarchy_archive(n_atoms, molecules):
         group.sub_systems.append(molecule)
     root.sub_systems.append(group)
     archive = EntryArchive()
-    archive.data = Simulation(model_system=[root], model_method=[ModelMethod()])
+    archive.data = Simulation(
+        model_system=ModelSystem(
+            system_definitions=[root], configurations=[configuration]
+        ),
+        model_method=[ModelMethod()],
+    )
     return archive
 
 
 def test_archive_to_universe_interleaved_molecules_keep_particle_membership():
     archive = _build_hierarchy_archive(4, [([0, 2], None), ([1, 3], None)])
-    archive.data.model_system[0].positions = (
+    model_system = archive.data.model_system
+    model_system.configurations[0].positions = (
         np.array([[0, 0, 0], [10, 0, 0], [2, 0, 0], [12, 0, 0]]) * ureg.angstrom
     )
-    archive.data.model_system[0].lattice_vectors = np.eye(3) * 50 * ureg.angstrom
-    archive.data.model_system[0].bond_list = np.array([[0, 2], [1, 3]])
-    for molecule in archive.data.model_system[0].sub_systems[0].sub_systems:
+    model_system.configurations[0].lattice_vectors = np.eye(3) * 50 * ureg.angstrom
+    model_system.system_definitions[0].bond_list = np.array([[0, 2], [1, 3]])
+    for molecule in model_system.system_definitions[0].sub_systems[0].sub_systems:
         molecule.name = 'same_type'
     archive = EntryArchive.m_from_dict(archive.m_to_dict())
 
@@ -320,7 +335,7 @@ def test_archive_to_universe_rejects_uncovered_particles(caplog):
 
 def test_archive_to_universe_cg_single_site_molecules():
     archive = _build_hierarchy_archive(3, [([0], None), ([1], None), ([2], None)])
-    archive.data.model_system[0].particle_states = [
+    archive.data.model_system.system_definitions[0].particle_states = [
         CGBeadState(bead_symbol='B', label=f'B{index}') for index in range(3)
     ]
 
@@ -333,7 +348,7 @@ def test_archive_to_universe_cg_single_site_molecules():
 
 def test_archive_to_universe_without_hierarchy_keeps_one_residue():
     archive = _build_hierarchy_archive(3, [([0, 1, 2], None)])
-    archive.data.model_system[0].sub_systems = []
+    archive.data.model_system.system_definitions[0].sub_systems = []
 
     universe = archive_to_universe(archive)
 
@@ -343,17 +358,19 @@ def test_archive_to_universe_without_hierarchy_keeps_one_residue():
 
 def _build_timed_archive(frame_times, method_timestep=None, save_frequency=None):
     archive = _build_minimal_archive()
-    system = archive.data.model_system[0]
-    system.positions = np.zeros((3, 3)) * ureg.angstrom
-    system.lattice_vectors = np.eye(3) * 10 * ureg.angstrom
+    model_system = archive.data.model_system
+    definition = model_system.system_definitions[0]
+    configuration = model_system.configurations[0]
+    configuration.positions = np.zeros((3, 3)) * ureg.angstrom
+    configuration.lattice_vectors = np.eye(3) * 10 * ureg.angstrom
     n_frames = max(len(frame_times), 1)
-    archive.data.model_system = [
-        system,
-        *[
-            ModelSystem(positions=np.zeros((3, 3)) * ureg.angstrom)
-            for _ in range(n_frames - 1)
-        ],
-    ]
+    for _ in range(n_frames - 1):
+        model_system.configurations.append(
+            Configuration(
+                system_definition=definition,
+                positions=np.zeros((3, 3)) * ureg.angstrom,
+            )
+        )
     archive.data.outputs = [
         TrajectoryOutputs(time=time * ureg.picosecond) for time in frame_times
     ]

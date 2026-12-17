@@ -54,7 +54,7 @@ classDiagram
 
 | Section | Description | MetaInfo |
 |---|---|---|
-| `GlobalSymmetry` | A base section specifying the global symmetry of the corresponding `ModelSystem` at large, which can be used for categorization and lookup. | [Open in MetaInfo browser](https://nomad-lab.eu/prod/v1/develop/gui/analyze/metainfo/nomad_simulations/section_definitions@nomad_simulations.schema_packages.model_system.GlobalSymmetry){:target="_blank"} |
+| `GlobalSymmetry` | A base section specifying the global symmetry of the corresponding `SystemDefinition` or `Configuration` at large, which can be used for categorization and lookup. | [Open in MetaInfo browser](https://nomad-lab.eu/prod/v1/develop/gui/analyze/metainfo/nomad_simulations/section_definitions@nomad_simulations.schema_packages.model_system.GlobalSymmetry){:target="_blank"} |
 
 *This section has no direct quantities.*
 

@@ -1,6 +1,5 @@
 import os
 from collections.abc import Generator
-from typing import Any
 
 import numpy as np
 import pytest
@@ -15,8 +14,9 @@ from structlog.testing import LogCapture
 from nomad_simulations.schema_packages.general import Simulation
 from nomad_simulations.schema_packages.model_method import ModelMethod
 from nomad_simulations.schema_packages.model_system import (
-    AlternativeRepresentation,
+    Configuration,
     ModelSystem,
+    SystemDefinition,
 )
 from nomad_simulations.schema_packages.numerical_settings import (
     KLinePath as KLinePathSettings,
@@ -58,7 +58,7 @@ if os.getenv('_PYTEST_RAISE', '0') != '0':
 
 
 def generate_simulation(
-    model_system: list[ModelSystem] = [],
+    model_system: ModelSystem | None = None,
     model_method: list[ModelMethod] = [],
     outputs: list[Outputs] = [],
 ) -> Simulation:
@@ -78,14 +78,15 @@ def generate_model_system(
     lattice_vectors: list[list[float]] | None = None,
     chemical_symbols: list[str] | None = None,
     orbitals_symbols: list[list[str]] | None = None,
-    is_representative: bool | None = None,
     pbc: list[bool] | None = None,
-    representation_name: str | None = None,
 ) -> ModelSystem | None:
     """
-    Generate a `ModelSystem` section with the given parameters.
-    All parameters are optional and will only be set if explicitly provided.
-    Default values are not automatically applied.
+    Generate a `ModelSystem` container with one `SystemDefinition` and one `Configuration`,
+    linked to each other and with the configuration as representative of both the
+    definition and the container, as a parser states them.
+
+    The particle states, `type` and `pbc` go on the system definition; `positions` and
+    `lattice_vectors` on the configuration. Values are only set when given.
     """
     if (
         chemical_symbols is not None
@@ -94,35 +95,24 @@ def generate_model_system(
     ):
         return None
 
-    # Create model system with only provided values
-    model_system_kwargs: dict[str, Any] = {}
+    definition = SystemDefinition()
     if system_type is not None:
-        model_system_kwargs['type'] = system_type
-    if is_representative is not None:
-        model_system_kwargs['is_representative'] = is_representative
-
-    model_system = ModelSystem(**model_system_kwargs)
-
-    # Set positions if provided
-    if positions is not None:
-        model_system.positions = np.array(positions) * ureg.angstrom
-
-    # Create representation with only provided values
-    representation_kwargs: dict = {}
-    if lattice_vectors is not None:
-        representation_kwargs['lattice_vectors'] = (
-            np.array(lattice_vectors) * ureg.angstrom
-        )
+        definition.type = system_type
     if pbc is not None and all(isinstance(x, bool) for x in pbc):
-        representation_kwargs['periodic_boundary_conditions'] = pbc
-    if representation_name is not None:
-        representation_kwargs['name'] = representation_name
+        definition.periodic_boundary_conditions = pbc
 
-    # Only append representation if we have at least one parameter
-    if representation_kwargs:
-        model_system.representations.append(
-            AlternativeRepresentation(**representation_kwargs)
-        )
+    configuration = Configuration(system_definition=definition)
+    if positions is not None:
+        configuration.positions = np.array(positions) * ureg.angstrom
+    if lattice_vectors is not None:
+        configuration.lattice_vectors = np.array(lattice_vectors) * ureg.angstrom
+
+    model_system = ModelSystem(
+        system_definitions=[definition],
+        configurations=[configuration],
+    )
+    definition.representative_configuration = configuration
+    model_system.representative_configuration = configuration
 
     # Add atoms_state to the model_system using ElectronicState with basis_orbitals
     if chemical_symbols is not None and orbitals_symbols is not None:
@@ -165,7 +155,7 @@ def generate_model_system(
             atoms_state.append(atom_state)
 
         for state in atoms_state:
-            model_system.particle_states.append(state)
+            definition.particle_states.append(state)
     return model_system
 
 
@@ -178,17 +168,17 @@ def generate_simulation_electronic_dos(
     """
     # Create the `Simulation` section to make refs work
     model_system = generate_model_system(
-        representation_name='original',
         system_type='bulk',
         positions=[[0, 0, 0], [0.5, 0.5, 0.5]],
         lattice_vectors=[[1, 0, 0], [0, 1, 0], [0, 0, 1]],
         chemical_symbols=['Ga', 'As'],
         orbitals_symbols=[['s'], ['px', 'py']],
-        is_representative=True,
         pbc=[False, False, False],
     )
-    outputs = Outputs()
-    simulation = generate_simulation(model_system=[model_system], outputs=[outputs])
+    outputs = Outputs(
+        model_system_ref=model_system.representative_configuration
+    )  # simulates the reference a parser sets
+    simulation = generate_simulation(model_system=model_system, outputs=[outputs])
 
     outputs.normalize(EntryArchive(), logger)
 
@@ -197,8 +187,8 @@ def generate_simulation_electronic_dos(
     electronic_dos = ElectronicDensityOfStates(energies=variables_energy)
     outputs.electronic_dos.append(electronic_dos)
     # Build ElectronicState sub_states for specific orbitals and add them to AtomState
-    ga_atom = model_system.particle_states[0]
-    as_atom = model_system.particle_states[1]
+    ga_atom = model_system.system_definitions[0].particle_states[0]
+    as_atom = model_system.system_definitions[0].particle_states[1]
 
     # Create sub_states for Ga atom orbitals (s)
     ga_s_basis = ga_atom.electronic_state.basis_orbitals[0]
@@ -261,7 +251,6 @@ def generate_k_line_path(
 
 def generate_k_space_simulation(
     system_type: str = 'bulk',
-    is_representative: bool = True,
     positions: list[list[float]] = [[0, 0, 0], [0.5, 0.5, 0.5]],
     lattice_vectors: list[list[float]] = [[1, 0, 0], [0, 1, 0], [0, 0, 1]],
     chemical_symbols: list[str] = ['Ga', 'As'],
@@ -283,9 +272,7 @@ def generate_k_space_simulation(
     grid=[6, 6, 6],
 ) -> Simulation:
     model_system = generate_model_system(
-        representation_name='primitive',
         system_type=system_type,
-        is_representative=is_representative,
         positions=positions,
         lattice_vectors=lattice_vectors,
         chemical_symbols=chemical_symbols,
@@ -312,7 +299,7 @@ def generate_k_space_simulation(
     # appending `KSpace` to `ModelMethod.numerical_settings`
     model_method = ModelMethod()
     model_method.numerical_settings.append(k_space)
-    return generate_simulation(model_method=[model_method], model_system=[model_system])
+    return generate_simulation(model_method=[model_method], model_system=model_system)
 
 
 def generate_electronic_band_structure(
@@ -366,18 +353,14 @@ def generate_electronic_band_structure(
     if reciprocal_lattice_vectors:
         k_space.reciprocal_lattice_vectors = reciprocal_lattice_vectors
     _ = generate_simulation(
-        model_system=[
-            generate_model_system(
-                representation_name='original',
-                system_type='bulk',
-                positions=[[0, 0, 0], [0.5, 0.5, 0.5]],
-                lattice_vectors=[[1, 0, 0], [0, 1, 0], [0, 0, 1]],
-                chemical_symbols=['Ga', 'As'],
-                orbitals_symbols=[['s'], ['px', 'py']],
-                is_representative=True,
-                pbc=[False, False, False],
-            )
-        ],
+        model_system=generate_model_system(
+            system_type='bulk',
+            positions=[[0, 0, 0], [0.5, 0.5, 0.5]],
+            lattice_vectors=[[1, 0, 0], [0, 1, 0], [0, 0, 1]],
+            chemical_symbols=['Ga', 'As'],
+            orbitals_symbols=[['s'], ['px', 'py']],
+            pbc=[False, False, False],
+        ),
         model_method=[model_method],
         outputs=[outputs],
     )
@@ -398,13 +381,11 @@ def generate_electronic_band_structure(
 @pytest.fixture(scope='session')
 def model_system() -> ModelSystem:
     return generate_model_system(
-        representation_name='original',
         system_type='bulk',
         positions=[[0, 0, 0], [0.5, 0.5, 0.5]],
         lattice_vectors=[[1, 0, 0], [0, 1, 0], [0, 0, 1]],
         chemical_symbols=['Ga', 'As'],
         orbitals_symbols=[['s'], ['px', 'py']],
-        is_representative=True,
         pbc=[False, False, False],
     )
 
@@ -446,7 +427,9 @@ refs_apw = [
             },
             {
                 'm_def': 'nomad_simulations.schema_packages.basis_set.MuffinTinRegion',
-                'species_scope': ['/data/model_system/0/particle_states/0'],
+                'species_scope': [
+                    '/data/model_system/system_definitions/0/particle_states/0'
+                ],
                 'radius': 1.0,
                 'l_max': 2,
                 'l_channels': [

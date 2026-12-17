@@ -1,6 +1,6 @@
+from nomad_simulations.schema_packages.model_system import SystemDefinition
 from nomad_simulations.schema_packages.particle_state import AtomState
 
-model_system = ModelSystem()
+definition = SystemDefinition(n_particles=2)
 for symbol in ['Si', 'Si']:
-    atom = AtomState(chemical_symbol=symbol)
-    model_system.particle_states.append(atom)
+    definition.particle_states.append(AtomState(chemical_symbol=symbol))

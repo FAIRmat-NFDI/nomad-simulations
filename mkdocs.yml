@@ -48,7 +48,6 @@ nav:
       - Simulation Entry: explanation/simulation_entry.md
       - Model System:
           - Overview: explanation/model_system/overview.md
-          - Representation Architecture: explanation/model_system/representation.md
           - Electronic States: explanation/model_system/electronic_states.md
       - Model Method:
           - Overview: explanation/model_method/overview.md

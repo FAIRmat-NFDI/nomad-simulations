@@ -2,6 +2,7 @@ import pytest
 from nomad.datamodel.metainfo.workflow import Link
 
 from nomad_simulations.schema_packages.general import ModelMethod, ModelSystem, Outputs
+from nomad_simulations.schema_packages.model_system import Configuration
 from nomad_simulations.schema_packages.workflow.elastic import Elastic
 from nomad_simulations.schema_packages.workflow.general import (
     ParallelWorkflow,
@@ -42,13 +43,16 @@ class TestSimulationWorklow:
 
     def test_inputs(self, logger, archive, workflow):
         archive.data.model_method = [ModelMethod(), ModelMethod()]
-        archive.data.model_system = [ModelSystem()]
+        archive.data.model_system = ModelSystem(configurations=[Configuration()])
         workflow.normalize(archive, logger)
         assert isinstance(workflow.method, SimulationWorkflowMethod)
         assert workflow.inputs[0].name == 'Input model'
         assert len(workflow.inputs) == 1
         assert workflow.method.initial_method == archive.data.model_method[0]
-        assert workflow.method.initial_system == archive.data.model_system[0]
+        assert (
+            workflow.method.initial_system
+            == archive.data.model_system.configurations[0]
+        )
 
     def test_outputs(self, logger, archive, workflow):
         archive.data.outputs = [Outputs(), Outputs()]
@@ -133,13 +137,13 @@ class TestParallelWorkflow:
     n_outputs = 3
 
     def test_inputs_outputs(self, logger, archive, parallel_workflow):
-        archive.data.model_system = [ModelSystem()]
+        archive.data.model_system = ModelSystem(configurations=[Configuration()])
         archive.data.outputs = [Outputs() for _ in range(self.n_outputs)]
         parallel_workflow.normalize(archive, logger)
         assert len(parallel_workflow.inputs) == 1
         assert (
             parallel_workflow.inputs[0].section.initial_system
-            == archive.data.model_system[0]
+            == archive.data.model_system.configurations[0]
         )
         assert len(parallel_workflow.outputs) == self.n_outputs + 1
         assert parallel_workflow.outputs[0].name == 'Workflow results'

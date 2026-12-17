@@ -13,7 +13,7 @@ from nomad_simulations.schema_packages.data_types import positive_float
 from nomad_simulations.schema_packages.particle_state import AtomState, ElectronicState
 from nomad_simulations.schema_packages.physical_property import PhysicalProperty
 from nomad_simulations.schema_packages.properties.band_gap import ElectronicBandGap
-from nomad_simulations.schema_packages.utils import get_sibling_section, log
+from nomad_simulations.schema_packages.utils import get_related_section, log
 from nomad_simulations.schema_packages.variables import Energy2 as Energy
 
 configuration = config.get_plugin_entry_point(
@@ -218,9 +218,9 @@ class ElectronicDensityOfStates(DOSProfile):
         """
 
         # Extract the `ElectronicEigenvalues` section to get the `highest_occupied` and `lowest_unoccupied` energies
-        eigenvalues = get_sibling_section(
-            section=self, sibling_section_name='electronic_eigenvalues', logger=logger
-        )  # we consider `index_sibling` to be 0
+        eigenvalues = get_related_section(
+            self, 'm_parent.electronic_eigenvalues', logger, index=0
+        )
         highest_occupied_energy = (
             eigenvalues.highest_occupied if eigenvalues is not None else None
         )
@@ -324,14 +324,13 @@ class ElectronicDensityOfStates(DOSProfile):
             (Optional[float]): The normalization factor.
         """
         logger = self.resolve_normalization_factor.__annotations__['logger']
-        model_system = get_sibling_section(
-            section=self, sibling_section_name='model_system_ref', logger=logger
-        )
-        if model_system is None:
+        configuration = get_related_section(self, 'm_parent.model_system_ref', logger)
+        if configuration is None or configuration.system_definition is None:
             logger.warning(
-                'Could not resolve the referenced `ModelSystem` in the `Outputs`.'
+                'Could not resolve the system definition of the referenced `Configuration` in the `Outputs`.'
             )
             return None
+        model_system = configuration.system_definition
 
         # Instead of self.m_parent, use model_system for particle_states
         if (
@@ -339,7 +338,7 @@ class ElectronicDensityOfStates(DOSProfile):
             or len(model_system.particle_states) == 0
         ):
             logger.warning(
-                'Could not resolve the `particle_states` from the referenced ModelSystem.'
+                'Could not resolve the `particle_states` from the referenced SystemDefinition.'
             )
             return None
 

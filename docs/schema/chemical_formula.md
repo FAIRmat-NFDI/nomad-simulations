@@ -22,7 +22,7 @@ classDiagram
 
 | Section | Description | MetaInfo |
 |---|---|---|
-| `ChemicalFormula` | A base section used to store the chemical formulas of a `ModelSystem` in different formats. | [Open in MetaInfo browser](https://nomad-lab.eu/prod/v1/develop/gui/analyze/metainfo/nomad_simulations/section_definitions@nomad_simulations.schema_packages.model_system.ChemicalFormula){:target="_blank"} |
+| `ChemicalFormula` | A base section used to store the chemical formulas of a `SystemDefinition` in different formats. | [Open in MetaInfo browser](https://nomad-lab.eu/prod/v1/develop/gui/analyze/metainfo/nomad_simulations/section_definitions@nomad_simulations.schema_packages.model_system.ChemicalFormula){:target="_blank"} |
 
 | Quantity | Type | Description |
 |---|---|---|

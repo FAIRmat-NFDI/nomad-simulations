@@ -12,9 +12,9 @@ Root entry point for simulations: Simulation, BaseSimulation, and Program
 
 ## [Model System](model_system.md)
 
-Root ModelSystem section with direct representation relationships and complete system tree
+ModelSystem container with its system definitions (particle identity, system tree) and configurations (positions and cell per frame)
 
-**Key sections:** ModelSystem, Representation, AlternativeRepresentation
+**Key sections:** ModelSystem, SystemDefinition, Configuration, Representation, AlternativeRepresentation
 
 ## [Alternative Representations](representations.md)
 

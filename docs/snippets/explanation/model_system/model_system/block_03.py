@@ -1,4 +1,5 @@
-# After normalization with is_representative=True
-if model_system.symmetry:
-    space_group = model_system.symmetry.space_group_number
-    point_group = model_system.symmetry.point_group_symbol
+# After normalization, for a bulk system definition with a representative configuration
+symmetry = definition.representative_symmetry
+if symmetry is not None:
+    space_group = symmetry.space_group_number
+    point_group = symmetry.point_group_symbol

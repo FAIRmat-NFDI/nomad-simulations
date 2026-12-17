@@ -8,7 +8,7 @@ Purpose: Manual curation of documentation organization following the clear schem
 Schema Structure:
 - Simulation (root entry) contains 4 main subsections:
   1. Program - Software information
-  2. ModelSystem - Physical system definition (recursive tree with sub_systems)
+  2. ModelSystem - Container of system definitions (recursive tree with sub_systems) and configurations
   3. ModelMethod - Computational methodology (inheritance hierarchy)
   4. Outputs - Computed properties (references back to system/method)
 - Workflow classes are documented as a dedicated top-level schema branch.
@@ -266,9 +266,11 @@ VERTICALS = {
     # =========================================================================
     'model_system': {
         'title': 'Model System',
-        'purpose': 'Root ModelSystem section with direct representation relationships and complete system tree',
+        'purpose': 'ModelSystem container with its system definitions (particle identity, system tree) and configurations (positions and cell per frame)',
         'sections': [
             'ModelSystem',
+            'SystemDefinition',
+            'Configuration',
             'Representation',
             'AlternativeRepresentation',
         ],

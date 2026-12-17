@@ -157,13 +157,13 @@ class TestElectronicDensityOfStates:
 
         Note: This test uses the fixture directly to preserve the metainfo parent relationships
         established during outputs.normalize(). The resolve_normalization_factor() method relies
-        on get_sibling_section() which uses XPath traversal (m_parent.model_system_ref), so
+        on get_related_section() which uses XPath traversal (m_parent.model_system_ref), so
         proper parent linkages are essential for the test to work correctly.
         """
         # Use the fixture which has properly normalized structure with model_system_ref set
         outputs = simulation_electronic_dos.outputs[0]
         electronic_dos = outputs.electronic_dos[0]
-        model_system = outputs.model_system_ref
+        model_system = outputs.model_system_ref.system_definition
 
         # Save original state
         original_particles = model_system.particle_states
@@ -273,22 +273,22 @@ class TestElectronicDensityOfStates:
         ]
         assert (
             orbital_projected[0].entity_ref
-            == outputs.model_system_ref.particle_states[0].electronic_state.sub_states[
+            == outputs.model_system_ref.system_definition.particle_states[
                 0
-            ]
+            ].electronic_state.sub_states[0]
         )
         assert (
             orbital_projected[1].entity_ref
-            == outputs.model_system_ref.particle_states[1].electronic_state.sub_states[
-                0
-            ]
+            == outputs.model_system_ref.system_definition.particle_states[
+                1
+            ].electronic_state.sub_states[0]
         )
         # For the third orbital, assume it comes from the second particle as well (e.g. As atom has two orbitals)
         assert (
             orbital_projected[2].entity_ref
-            == outputs.model_system_ref.particle_states[1].electronic_state.sub_states[
+            == outputs.model_system_ref.system_definition.particle_states[
                 1
-            ]
+            ].electronic_state.sub_states[1]
         )
 
         # Run extraction again to verify repeatability
@@ -334,11 +334,15 @@ class TestElectronicDensityOfStates:
         # This is the new architectural pattern where ElectronicState serves as gateway
         assert (
             atom_projected[0].entity_ref
-            == outputs.model_system_ref.particle_states[0].electronic_state
+            == outputs.model_system_ref.system_definition.particle_states[
+                0
+            ].electronic_state
         )
         assert (
             atom_projected[1].entity_ref
-            == outputs.model_system_ref.particle_states[1].electronic_state
+            == outputs.model_system_ref.system_definition.particle_states[
+                1
+            ].electronic_state
         )
 
     def test_normalize(self):

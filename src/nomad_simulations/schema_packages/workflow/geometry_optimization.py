@@ -275,7 +275,7 @@ class GeometryOptimization(SerialWorkflow):
         # Try primary path (outputs) first, then fallback to model_system
         if archive.data.outputs and len(archive.data.outputs) > 0:
             self._map_tasks_from_outputs(archive, logger)
-        elif archive.data.model_system and len(archive.data.model_system) > 0:
+        elif archive.data.model_system is not None:
             self._map_tasks_from_model_system(archive, logger)
 
     def _map_tasks_from_outputs(
@@ -339,10 +339,10 @@ class GeometryOptimization(SerialWorkflow):
             'Task convergence analysis will not be available.'
         )
 
-        for n, model_system in enumerate(archive.data.model_system):
+        for n, config in enumerate(archive.data.model_system.configurations):
             task = Task(
                 name=f'{self._task_label} {n}',
-                outputs=[Link(name='Model System', section=model_system)],
+                outputs=[Link(name='Configuration', section=config)],
             )
             self.tasks.append(task)
 

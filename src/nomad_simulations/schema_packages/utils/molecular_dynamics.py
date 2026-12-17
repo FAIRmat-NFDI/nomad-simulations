@@ -43,7 +43,10 @@ from nomad.metainfo import MSection
 from nomad.units import ureg
 from nomad.utils import get_logger
 
-from nomad_simulations.schema_packages.model_system import ModelSystem
+from nomad_simulations.schema_packages.model_system import (
+    Configuration,
+    SystemDefinition,
+)
 from nomad_simulations.schema_packages.outputs import TrajectoryOutputs
 from nomad_simulations.schema_packages.particle_state import CGBeadState
 
@@ -367,8 +370,9 @@ def archive_to_universe(
 ) -> MDAUniverse | None:
     """Reconstruct an MDAnalysis universe for molecular trajectory analyses.
 
-    The archive must contain a ``ModelSystem`` with ``n_particles`` and one
-    ``particle_states`` entry per particle, plus at least one frame with positions.
+    The archive must contain a ``SystemDefinition`` with ``n_particles`` and one
+    ``particle_states`` entry per particle, plus at least one ``Configuration`` with
+    positions.
     Its optional subsystem hierarchy is interpreted as molecule groups, molecules,
     monomer groups, and monomers. Each section in that hierarchy must provide a
     one-dimensional ``particle_indices`` array of zero-based *global* particle
@@ -418,14 +422,14 @@ def archive_to_universe(
     if archive.data:
         try:
             data = archive.data
-            sec_system = data.model_system
+            sec_system = data.model_system.configurations
             sec_system_top = next(
-                (s for s in sec_system if s.particle_states),
+                (s for s in data.model_system.system_definitions if s.particle_states),
                 None,
             )
             if sec_system_top is None:
                 LOGGER.warning(
-                    'No ModelSystem with particle_states found. Cannot build MDA universe.'
+                    'No SystemDefinition with particle_states found. Cannot build MDA universe.'
                 )
                 return None
             sec_particles_group = sec_system_top.sub_systems
@@ -554,7 +558,7 @@ def archive_to_universe(
         subs = obj.sub_systems
         return subs if subs is not None else []
 
-    def _indices(section: ModelSystem) -> np.ndarray:
+    def _indices(section: SystemDefinition) -> np.ndarray:
         indices = section.particle_indices
         if indices is None:
             raise ValueError(f'{_label(section)} has no particle indices')
@@ -1599,7 +1603,7 @@ def _is_same_molecule(mol_1: dict, mol_2: dict) -> bool:
     return bond_list_dict_1 == bond_list_dict_2
 
 
-def model_system_to_universe(system: ModelSystem, logger=None) -> MDAUniverse | None:
+def model_system_to_universe(system: Configuration, logger=None) -> MDAUniverse | None:
     """Returns an instance of mda.Universe from a NOMAD Atoms-section.
 
     Args:

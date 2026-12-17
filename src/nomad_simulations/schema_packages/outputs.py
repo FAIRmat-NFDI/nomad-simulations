@@ -9,7 +9,7 @@ if TYPE_CHECKING:
     from structlog.stdlib import BoundLogger
 
 from nomad_simulations.schema_packages.model_method import ModelMethod
-from nomad_simulations.schema_packages.model_system import ModelSystem
+from nomad_simulations.schema_packages.model_system import Configuration
 from nomad_simulations.schema_packages.physical_property import PhysicalProperty
 from nomad_simulations.schema_packages.properties import (
     AbsorptionSpectrum,
@@ -210,9 +210,10 @@ class Outputs(SimulationTime):
     normalizer_level = 2
 
     model_system_ref = Quantity(
-        type=ModelSystem,
+        type=Configuration,
         description="""
-        Reference to the `ModelSystem` section in which the output physical properties were calculated.
+        Reference to the `Configuration` for which the output physical properties were calculated.
+        Stated by the parser; unset means unknown.
         """,
     )
 
@@ -321,38 +322,6 @@ class Outputs(SimulationTime):
             spin_polarized_properties.append(prop)
         return spin_polarized_properties
 
-    def set_model_system_ref(self) -> ModelSystem | None:
-        """
-        Provide a suggested `ModelSystem` that corresponds to the output collection.
-
-        Returns:
-            (Optional[ModelSystem]): corresponding `ModelSystem`. `None` if there is no such section.
-        """
-        if self.m_parent is not None:
-            model_systems = self.m_parent.model_system
-            outputs = self.m_parent.outputs
-            if model_systems is None or len(model_systems) == 0:
-                return None
-
-            if outputs and len(model_systems) == len(outputs):
-                return model_systems[self.m_parent_index]
-
-            # Prefer representative system when explicit 1-1 mapping is unavailable.
-            idx = getattr(self.m_parent, 'representative_system_index', None)
-            if isinstance(idx, (int, np.integer)) and 0 <= idx < len(model_systems):
-                return model_systems[idx]
-
-            # Fallback for trajectory-like archives: use the first system carrying
-            # particle-state topology metadata.
-            for model_system in model_systems:
-                if getattr(model_system, 'particle_states', None):
-                    return model_system
-
-            # Last-resort fallback to keep downstream reference-dependent
-            # normalization paths functional in mismatched-length payloads.
-            return model_systems[-1]
-        return None
-
     def set_model_method_ref(self) -> ModelMethod | None:
         """
         Set the reference to the last `ModelMethod` if this is not set in the output. This is only
@@ -388,12 +357,6 @@ class Outputs(SimulationTime):
         # Set refs opportunistically in all contexts.
         # Some lightweight/CLI contexts can fail reference assignment depending on
         # serialization backend state, so keep this best-effort and non-fatal.
-        try:
-            if self.model_system_ref is None:
-                self.model_system_ref = self.set_model_system_ref()
-        except Exception as e:
-            logger.debug(f'Could not set model_system_ref: {e}')
-
         try:
             # Set ref to the last `ModelMethod` if this is not set in the output
             if self.model_method_ref is None:
@@ -456,25 +419,3 @@ class TrajectoryOutputs(WorkflowOutputs):
         The elapsed simulated physical time since the start of the trajectory.
         """,
     )
-
-    def set_model_system_ref(self) -> ModelSystem | None:
-        """Return the unique system at this step, or a positional 1:1 match.
-
-        Step matching takes precedence when systems have ``time_step`` values.
-        Without system steps, position is used only for equal-length series.
-        """
-        if self.m_parent is None:
-            return None
-        systems = self.m_parent.model_system
-        if not systems:
-            return None
-        if any(system.time_step is not None for system in systems):
-            matches = [
-                system
-                for system in systems
-                if self.step is not None and system.time_step == self.step
-            ]
-            return matches[0] if len(matches) == 1 else None
-        if len(systems) == len(self.m_parent.outputs):
-            return systems[self.m_parent_index]
-        return None

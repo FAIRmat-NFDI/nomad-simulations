@@ -1,3 +1,5 @@
+import logging
+
 import ase
 import ase.build
 import ase.units
@@ -8,14 +10,15 @@ from nomad.units import ureg
 
 from nomad_simulations.schema_packages.general import Simulation
 from nomad_simulations.schema_packages.model_system import (
-    AlternativeRepresentation,
     ChemicalFormula,
+    Configuration,
     GlobalCrystalSymmetry,
     LocalCrystalSymmetry,
     LocalSymmetry,
     ModelSystem,
     Representation,
     Symmetry,
+    SystemDefinition,
 )
 from nomad_simulations.schema_packages.particle_state import (
     AtomState,
@@ -66,6 +69,34 @@ class TestChemicalFormula:
             assert chem.descriptive == 'H2O'
 
 
+def _keep_links(model_system: ModelSystem) -> None:
+    """Leave the links as `ModelSystem.from_ase_atoms` states them."""
+
+
+def _unset_system_definition(model_system: ModelSystem) -> None:
+    """Unset the link from the configuration to its system definition."""
+    model_system.configurations[0].system_definition = None
+
+
+def _point_to_other_container(model_system: ModelSystem) -> None:
+    """Point the representative configuration of the definition to another container."""
+    other = ModelSystem.from_ase_atoms(ase.build.bulk('Si'), logger=logger)
+    definition = model_system.system_definitions[0]
+    definition.representative_configuration = other.configurations[0]
+
+
+def _add_third_position(model_system: ModelSystem) -> None:
+    """Give the configuration 3 positions for its 2-particle system definition."""
+    configuration = model_system.configurations[0]
+    positions = configuration.positions.to('angstrom').magnitude
+    configuration.positions = np.vstack([positions, [[1.0, 1.0, 1.0]]]) * ureg.angstrom
+
+
+def _unset_representative(model_system: ModelSystem) -> None:
+    """Unset the representative configuration of the system definition."""
+    model_system.system_definitions[0].representative_configuration = None
+
+
 class TestModelSystem:
     """
     Tests each function in ModelSystem. This includes:
@@ -76,49 +107,27 @@ class TestModelSystem:
       - sub-system logic (branch_depth, composition_formula, etc.)
     """
 
-    @pytest.mark.parametrize(
-        'representation_index, expected_cell, expected_scaled_positions',
-        [
-            (
-                None,
-                [[4, 0, 0], [0, 8, 0], [0, 0, 4]],
-                [[0.375, 0.25, 0.25], [0.125, 0.25, 0.75]],
-            ),
-            (
-                1,
-                [[2, 0, 0], [1, 4, 0], [0, 0, 4]],
-                [[0.5, 0.5, 0.25], [0, 0.5, 0.75]],
-            ),
-        ],
-        ids=['original-cell', 'second-representation'],
-    )
-    def test_to_structure_tuple(
-        self, representation_index, expected_cell, expected_scaled_positions
-    ):
-        system = ModelSystem(
-            positions=np.array([[1.5, 2, 1], [0.5, 2, 3]]) * ureg.angstrom,
-            lattice_vectors=np.diag([4, 8, 4]) * ureg.angstrom,
+    def test_to_structure_tuple(self):
+        definition = SystemDefinition(
             particle_states=[
                 AtomState(chemical_symbol='Cl'),
                 AtomState(chemical_symbol='Na'),
             ],
-            representations=[
-                AlternativeRepresentation(lattice_vectors=np.eye(3) * ureg.angstrom),
-                AlternativeRepresentation(
-                    lattice_vectors=np.array([[2, 0, 0], [1, 4, 0], [0, 0, 4]])
-                    * ureg.angstrom
-                ),
-            ],
+        )
+        system = Configuration(
+            system_definition=definition,
+            positions=np.array([[1.5, 2, 1], [0.5, 2, 3]]) * ureg.angstrom,
+            lattice_vectors=np.diag([4, 8, 4]) * ureg.angstrom,
         )
 
-        structure = system.to_structure_tuple(
-            representation_index=representation_index, logger=logger
-        )
+        structure = system.to_structure_tuple(logger=logger)
 
         assert structure is not None
         cell, scaled_positions, atomic_numbers = structure
-        np.testing.assert_allclose(cell, expected_cell)
-        np.testing.assert_allclose(scaled_positions, expected_scaled_positions)
+        np.testing.assert_allclose(cell, [[4, 0, 0], [0, 8, 0], [0, 0, 4]])
+        np.testing.assert_allclose(
+            scaled_positions, [[0.375, 0.25, 0.25], [0.125, 0.25, 0.75]]
+        )
         assert atomic_numbers == [17, 11]
 
     @pytest.mark.parametrize(
@@ -132,14 +141,6 @@ class TestModelSystem:
                 4,
                 [True, True, True],
                 id='symbols',
-            ),
-            pytest.param(
-                {},
-                {'representation_index': 1},
-                [11],
-                5,
-                [True, True, False],
-                id='representation-index',
             ),
             pytest.param(
                 {'lattice_vectors': None},
@@ -187,6 +188,14 @@ class TestModelSystem:
                 None,
                 id='non-element-label',
             ),
+            pytest.param(
+                {'system_definition': None},
+                {},
+                None,
+                None,
+                None,
+                id='no-system-definition',
+            ),
         ],
     )
     def test_extract_cartesian_structure(
@@ -197,22 +206,29 @@ class TestModelSystem:
         expected_cell_size,
         expected_pbc,
     ):
-        system = ModelSystem(
+        definition_fields = {'periodic_boundary_conditions', 'particle_states'}
+        definition = SystemDefinition(
             **{
-                'positions': np.array([[0.15, 0.2, 0.1]]) * ureg.nanometer,
-                'lattice_vectors': np.eye(3) * 0.4 * ureg.nanometer,
                 'periodic_boundary_conditions': [True, True, True],
                 'particle_states': [AtomState(chemical_symbol='Na')],
-                **system_overrides,
+                **{
+                    key: value
+                    for key, value in system_overrides.items()
+                    if key in definition_fields
+                },
+            }
+        )
+        system = Configuration(
+            **{
+                'system_definition': definition,
+                'positions': np.array([[0.15, 0.2, 0.1]]) * ureg.nanometer,
+                'lattice_vectors': np.eye(3) * 0.4 * ureg.nanometer,
+                **{
+                    key: value
+                    for key, value in system_overrides.items()
+                    if key not in definition_fields
+                },
             },
-            representations=[
-                AlternativeRepresentation(lattice_vectors=np.eye(3) * ureg.angstrom),
-                AlternativeRepresentation(
-                    lattice_vectors=np.eye(3) * 0.5 * ureg.nanometer,
-                    periodic_boundary_conditions=[True, True, False],
-                    positions=np.zeros((1, 3)) * ureg.angstrom,
-                ),
-            ],
         )
 
         result = system.extract_cartesian_structure(**options, logger=logger)
@@ -234,56 +250,40 @@ class TestModelSystem:
         """
         Verify that a ModelSystem with positions, lattice vectors, and valid AtomState
         entries produces a valid ASE Atoms object with correct cell and symbols.
-        Tests both original data and representation data.
         """
-        sys = ModelSystem(is_representative=True)
+        definition = SystemDefinition()
+        sys = Configuration(system_definition=definition)
         sys.positions = np.array([[0, 0, 0], [0.5, 0, 0.5]]) * ureg.angstrom
-        # Set original cell data at ModelSystem level
+        # Set original cell data on the configuration, PBC on its system definition
         sys.lattice_vectors = np.eye(3) * 4.0 * ureg.angstrom
-        sys.periodic_boundary_conditions = [True, True, True]
-
-        # Add a representation
-        rep = AlternativeRepresentation(
-            lattice_vectors=np.eye(3) * 5.0 * ureg.angstrom,
-            periodic_boundary_conditions=[True, True, False],
-            name='modified',
-        )
-        sys.representations.append(rep)
+        definition.periodic_boundary_conditions = [True, True, True]
 
         # Add AtomState entries for 2 atoms
         a1 = AtomState(chemical_symbol='Na')
         a2 = AtomState(chemical_symbol='Cl')
-        sys.particle_states.extend([a1, a2])
+        definition.particle_states.extend([a1, a2])
 
-        # Test using original data (representation_index=None)
-        ase_atoms_orig = sys.to_ase_atoms(representation_index=None, logger=logger)
+        ase_atoms_orig = sys.to_ase_atoms(logger=logger)
         assert ase_atoms_orig is not None
         assert len(ase_atoms_orig) == 2
         assert np.allclose(ase_atoms_orig.get_cell(), np.eye(3) * 4.0)
         assert ase_atoms_orig.get_pbc().tolist() == [True, True, True]
         assert ase_atoms_orig.get_chemical_symbols() == ['Na', 'Cl']
 
-        # Test using representation data (representation_index=0)
-        ase_atoms_rep = sys.to_ase_atoms(representation_index=0, logger=logger)
-        assert ase_atoms_rep is not None
-        assert len(ase_atoms_rep) == 2
-        assert np.allclose(ase_atoms_rep.get_cell(), np.eye(3) * 5.0)
-        assert ase_atoms_rep.get_pbc().tolist() == [True, True, False]
-        assert ase_atoms_rep.get_chemical_symbols() == ['Na', 'Cl']
-
     def test_to_ase_atoms_blocks_non_element_symbols(self):
         """
         Ensure to_ase_atoms() refuses to construct an ASE Atoms when the symbols are
         not all valid elements (e.g., CG bead labels), and returns None.
         """
-        ms = ModelSystem()
-        ms.particle_states.append(CGBeadState(bead_symbol='B1'))
+        definition = SystemDefinition()
+        ms = Configuration(system_definition=definition)
+        definition.particle_states.append(CGBeadState(bead_symbol='B1'))
         ms.positions = np.zeros((1, 3)) * ureg.angstrom
-        # Set cell data at ModelSystem level
+        # Set cell data on the configuration, PBC on its system definition
         ms.lattice_vectors = np.eye(3) * ureg.angstrom
-        ms.periodic_boundary_conditions = [False, False, False]
+        definition.periodic_boundary_conditions = [False, False, False]
 
-        assert ms.to_ase_atoms(representation_index=None, logger=logger) is None
+        assert ms.to_ase_atoms(logger=logger) is None
 
     def test_from_ase_atoms(self):
         """
@@ -297,12 +297,14 @@ class TestModelSystem:
             pbc=[True, True, True],
         )
 
-        sys = ModelSystem.from_ase_atoms(ase_atoms, logger=logger)
+        model_system = ModelSystem.from_ase_atoms(ase_atoms, logger=logger)
+        definition = model_system.system_definitions[0]
+        sys = model_system.configurations[0]
 
-        assert sys.n_particles == 2
+        assert definition.n_particles == 2
         assert sys.positions.shape == (2, 3)
 
-        # Check the ModelSystem has correct lattice_vectors and PBC at top level
+        # Check the configuration has correct lattice_vectors and its definition the PBC
         expected_cell = ase.geometry.complete_cell(ase_atoms.get_cell()) * ureg.angstrom
         assert np.allclose(
             sys.lattice_vectors.to('angstrom').magnitude,
@@ -310,12 +312,12 @@ class TestModelSystem:
         )
         # Check PBC
         assert np.array_equal(
-            np.array(sys.periodic_boundary_conditions),
+            np.array(definition.periodic_boundary_conditions),
             np.array(ase_atoms.get_pbc()),
         )
         # Check particle_states references
-        assert len(sys.particle_states) == 2
-        syms = [st.chemical_symbol for st in sys.particle_states]
+        assert len(definition.particle_states) == 2
+        syms = [st.chemical_symbol for st in definition.particle_states]
         assert syms == ['C', 'O']
 
         # Check volume is set for 3D system
@@ -341,14 +343,16 @@ class TestModelSystem:
         ase_atoms.set_tags([1, 1, 2])
         ase_atoms.set_velocities([[0.1, 0.2, 0.0], [0.0, -0.1, 0.0], [0.0, 0.0, 0.1]])
 
-        sys = ModelSystem.from_ase_atoms(ase_atoms, logger=logger)
+        model_system = ModelSystem.from_ase_atoms(ase_atoms, logger=logger)
+        definition = model_system.system_definitions[0]
+        sys = model_system.configurations[0]
 
         # Check basic properties
-        assert sys.n_particles == 3
-        assert len(sys.particle_states) == 3
+        assert definition.n_particles == 3
+        assert len(definition.particle_states) == 3
 
         # Check charges were mapped (rounded to integers)
-        charges = [ps.charge for ps in sys.particle_states]
+        charges = [ps.charge for ps in definition.particle_states]
         assert charges == [
             1,
             1,
@@ -356,7 +360,7 @@ class TestModelSystem:
         ]  # 0.6 rounds to 1, 0.7 rounds to 1, -1.0 rounds to -1
 
         # Check tags were mapped to labels
-        labels = [ps.label for ps in sys.particle_states]
+        labels = [ps.label for ps in definition.particle_states]
         assert labels == ['H_1', 'H_1', 'O_2']
 
         # Check velocities were mapped
@@ -430,7 +434,7 @@ class TestModelSystem:
         """
         ase_atoms = ase.Atoms(['C'], positions=[[0, 0, 0]], cell=cell, pbc=pbc)
 
-        sys = ModelSystem.from_ase_atoms(ase_atoms, logger=logger)
+        sys = ModelSystem.from_ase_atoms(ase_atoms, logger=logger).configurations[0]
 
         # Check that the expected property is set
         if expected_property == 'volume':
@@ -456,10 +460,12 @@ class TestModelSystem:
         """
         ase_atoms = ase.Atoms(['H', 'H'], positions=[[0, 0, 0], [0.74, 0, 0]])
 
-        sys = ModelSystem.from_ase_atoms(ase_atoms, logger=logger)
+        model_system = ModelSystem.from_ase_atoms(ase_atoms, logger=logger)
+        definition = model_system.system_definitions[0]
+        sys = model_system.configurations[0]
 
-        assert sys.n_particles == 2
-        assert len(sys.particle_states) == 2
+        assert definition.n_particles == 2
+        assert len(definition.particle_states) == 2
 
         # No geometric extents should be set for molecules
         assert sys.volume is None
@@ -486,20 +492,18 @@ class TestModelSystem:
     def test_resolve_system_type_dim(self, positions, pbc, expected_type, expected_dim):
         """
         Check that we can identify system type and dimensionality from an ASE object
-        built from the top-level ModelSystem data.
+        built from the configuration data.
         """
-        sys = ModelSystem()
+        definition = SystemDefinition()
+        sys = Configuration(system_definition=definition)
         sys.positions = positions * ureg.angstrom
-        c = AlternativeRepresentation(
-            lattice_vectors=np.eye(3) * 3.0 * ureg.angstrom,
-            periodic_boundary_conditions=pbc,
-        )
-        sys.representations.append(c)
+        sys.lattice_vectors = np.eye(3) * 3.0 * ureg.angstrom
+        definition.periodic_boundary_conditions = pbc
         # Add enough AtomState entries to match len(positions)
         for _ in range(len(positions)):
-            sys.particle_states.append(AtomState(chemical_symbol='H'))
-        ase_atoms = sys.to_ase_atoms(representation_index=0, logger=logger)
-        stype, dim = sys.resolve_system_type_and_dimensionality(
+            definition.particle_states.append(AtomState(chemical_symbol='H'))
+        ase_atoms = sys.to_ase_atoms(logger=logger)
+        stype, dim = definition.resolve_system_type_and_dimensionality(
             ase_atoms, logger=logger
         )
         assert stype == expected_type
@@ -583,7 +587,7 @@ class TestModelSystem:
         Test compute_fractional_coordinates with valid inputs covering various cell types
         and edge cases like positions outside unit cell, negative positions, and extreme sizes.
         """
-        sys = ModelSystem(is_representative=True)
+        sys = Configuration()
         sys.lattice_vectors = lattice_vectors * ureg.angstrom
         sys.positions = np.array(positions) * ureg.angstrom
 
@@ -623,7 +627,7 @@ class TestModelSystem:
         Test compute_fractional_coordinates returns None for edge cases:
         degenerate cells, missing data, singular matrices.
         """
-        sys = ModelSystem(is_representative=True)
+        sys = Configuration()
 
         if lattice_vectors is not None:
             sys.lattice_vectors = lattice_vectors * ureg.angstrom
@@ -636,46 +640,27 @@ class TestModelSystem:
 
     def test_normalize(self):
         """
-        Test the full normalization sequence for ModelSystem:
-          - If representative, run type/dimensionality, symmetry, chemical formula, etc.
+        Test the full normalization sequence for ModelSystem: the system definition
+        gets its chemical formula, and type and dimensionality from its representative
+        configuration.
         """
-        # Build a minimal model system with top-level positions and a Representation
-        sys = generate_model_system(
-            is_representative=True,
+        model_system = generate_model_system(
             positions=[[0, 0, 0], [0.5, 0, 0.5], [1, 1, 1]],
             lattice_vectors=[[3, 0, 0], [0, 3, 0], [0, 0, 3]],
             pbc=[True, True, True],
             chemical_symbols=['H', 'H', 'O'],
             orbitals_symbols=[['s'], ['s'], ['s']],
         )
-        sys.symmetry = Symmetry()
+        simulation = Simulation(model_system=model_system)
+        archive = EntryArchive(data=simulation)
+        definition = model_system.system_definitions[0]
 
-        sys.normalize(EntryArchive(), logger=logger)
+        definition.normalize(archive, logger)
+        model_system.normalize(archive, logger)
 
-        # Check basic results
-        assert sys.type in ['molecule / cluster', 'bulk']
-        assert sys.dimensionality is not None
-        if sys.chemical_formula is not None:
-            # If the formula is expected "H2O," check that:
-            assert sys.chemical_formula.descriptive == 'H2O'
-        # Extra primitive/conventional cells are added to the symmetry section only if there is a parent ModelSystem.
-        # For a top-level ModelSystem (with no parent), we expect only the originally appended representation.
-        if sys.m_parent is not None:
-            # Check if primitive or conventional cells are present in the representations
-            primitive = None
-            conventional = None
-            for rep in sys.representations:
-                if getattr(rep, 'name', None) == 'primitive':
-                    primitive = rep
-                if getattr(rep, 'name', None) == 'conventional':
-                    conventional = rep
-            if primitive:
-                assert primitive.name == 'primitive'
-            if conventional:
-                assert conventional.name == 'conventional'
-        else:
-            # Top-level system: expect only one representation.
-            assert len(sys.representations) == 1
+        assert definition.type == 'bulk'
+        assert definition.dimensionality == 3
+        assert definition.chemical_formula.descriptive == 'H2O'
 
     @pytest.mark.parametrize(
         'defect_type, expected_composition, expected_space_group, expected_formula',
@@ -696,78 +681,200 @@ class TestModelSystem:
                 ase.Atom(0, position=atoms.cell.cartesian_positions([0.25] * 3))
             )
         system = ModelSystem.from_ase_atoms(atoms, logger=logger)
-        system.is_representative = True
-        simulation = Simulation(model_system=[system])
+        definition = system.system_definitions[0]
+        simulation = Simulation(model_system=system)
         archive = EntryArchive(data=simulation)
 
+        definition.normalize(archive, logger)
         system.normalize(archive, logger)
         simulation.normalize(archive, logger)
 
-        assert system.composition_formula == expected_composition
-        assert system.type == 'bulk'
-        assert system.symmetry.space_group_number == expected_space_group
-        assert len(system.representations) == 2
-        assert system.chemical_formula.hill == expected_formula
+        assert definition.composition_formula == expected_composition
+        assert definition.type == 'bulk'
+        assert (
+            definition.representative_symmetry.space_group_number
+            == expected_space_group
+        )
+        assert definition.chemical_formula.hill == expected_formula
 
     @pytest.mark.parametrize(
-        'lattice_vectors, pbc, should_clear, description',
+        'lattice_vectors, pbc, should_warn, description',
         [
-            (None, [True, True, True], True, 'None lattice_vectors with list PBC'),
-            (
+            pytest.param(
+                None,
+                [True, True, True],
+                True,
+                'None lattice_vectors with list PBC',
+                id='no-lattice-list-pbc',
+            ),
+            pytest.param(
                 None,
                 np.array([True, True, True]),
                 True,
                 'None lattice_vectors with array PBC',
+                id='no-lattice-array-pbc',
             ),
-            (
+            pytest.param(
+                np.array([]).reshape(0, 3) * ureg.angstrom,
+                [True, True, True],
+                True,
+                'empty array lattice_vectors with PBC',
+                id='empty-lattice-pbc',
+            ),
+            pytest.param(
                 np.array([]).reshape(0, 3) * ureg.angstrom,
                 [False],
-                True,
-                'empty array lattice_vectors',
+                False,
+                'empty array lattice_vectors without PBC',
+                id='empty-lattice-no-pbc',
             ),
-            (
+            pytest.param(
                 np.eye(3) * 4.0 * ureg.angstrom,
                 [True, True, True],
                 False,
-                'valid lattice_vectors should not clear',
+                'valid lattice_vectors should not warn',
+                id='lattice-list-pbc',
             ),
-            (
+            pytest.param(
                 np.eye(3) * 4.0 * ureg.angstrom,
                 np.array([True, False, True]),
                 False,
                 'valid lattice_vectors with array PBC',
+                id='lattice-array-pbc',
             ),
         ],
     )
-    def test_normalize_clears_pbc_without_lattice_vectors(
-        self, caplog, lattice_vectors, pbc, should_clear, description
+    def test_normalize_warns_pbc_without_lattice_vectors(
+        self, caplog, lattice_vectors, pbc, should_warn, description
     ):
         """
-        Test that normalize() clears periodic_boundary_conditions when
-        lattice_vectors are absent or empty, and logs a warning.
+        Test that normalize() keeps the periodic_boundary_conditions of the system
+        definition and logs a warning when the lattice_vectors of its configuration
+        are absent or empty.
         """
-        import logging
-
-        sys = ModelSystem(is_representative=True)
-        sys.positions = np.array([[0, 0, 0], [0.5, 0, 0.5]]) * ureg.angstrom
-        sys.periodic_boundary_conditions = pbc
-        sys.lattice_vectors = lattice_vectors
+        definition = SystemDefinition(periodic_boundary_conditions=pbc)
         for sym in ['H', 'O']:
-            sys.particle_states.append(AtomState(chemical_symbol=sym))
+            definition.particle_states.append(AtomState(chemical_symbol=sym))
+        configuration = Configuration(system_definition=definition)
+        configuration.positions = np.array([[0, 0, 0], [0.5, 0, 0.5]]) * ureg.angstrom
+        configuration.lattice_vectors = lattice_vectors
+        sys = ModelSystem(
+            system_definitions=[definition], configurations=[configuration]
+        )
+        definition.representative_configuration = configuration
+        sys.representative_configuration = configuration
 
         with caplog.at_level(logging.WARNING):
             sys.normalize(EntryArchive(), logger=logger)
 
-        if should_clear:
-            assert sys.periodic_boundary_conditions == [], f'Failed for {description}'
-            assert any(
-                'Lattice vectors are not defined' in rec.message
-                for rec in caplog.records
-            ), f'Warning not logged for {description}'
-        else:
-            assert sys.periodic_boundary_conditions != [], (
-                f'PBC incorrectly cleared for {description}'
-            )
+        assert np.array_equal(definition.periodic_boundary_conditions, pbc), (
+            f'PBC changed for {description}'
+        )
+        warned = any(
+            'Configurations without lattice_vectors whose system definition sets '
+            'periodic boundary conditions.' in rec.message
+            for rec in caplog.records
+        )
+        assert warned is should_warn, f'Unexpected warning state for {description}'
+
+    @pytest.mark.parametrize(
+        'modify_links, expected_type, expected_space_group_symbol, expected_warnings',
+        [
+            pytest.param(
+                _keep_links,
+                'bulk',
+                'Fd-3m',
+                [],
+                id='all-links-stated',
+            ),
+            pytest.param(
+                _unset_system_definition,
+                None,
+                None,
+                [],
+                id='representative-without-system-definition',
+            ),
+            pytest.param(
+                _point_to_other_container,
+                None,
+                None,
+                ['outside its ModelSystem'],
+                id='representative-in-other-container',
+            ),
+            pytest.param(
+                _add_third_position,
+                None,
+                None,
+                [
+                    'Configurations whose number of positions differs from the '
+                    'particle count of their system definition.',
+                ],
+                id='count-mismatch',
+            ),
+            pytest.param(
+                _unset_representative,
+                None,
+                None,
+                [],
+                id='no-representative',
+            ),
+        ],
+    )
+    def test_normalize_links(
+        self,
+        caplog,
+        modify_links,
+        expected_type,
+        expected_space_group_symbol,
+        expected_warnings,
+    ):
+        """
+        Test that ModelSystem.normalize() derives the type and symmetry of a system
+        definition only from a representative configuration that is linked to it and
+        lies within the same container, and warns about inconsistent links.
+        """
+        model_system = ModelSystem.from_ase_atoms(ase.build.bulk('Si'), logger=logger)
+        simulation = Simulation(model_system=model_system)
+        archive = EntryArchive(data=simulation)
+        definition = model_system.system_definitions[0]
+        modify_links(model_system)
+
+        with caplog.at_level(logging.WARNING):
+            model_system.normalize(archive, logger)
+
+        assert definition.type == expected_type
+        assert (
+            getattr(definition.representative_symmetry, 'space_group_symbol', None)
+            == expected_space_group_symbol
+        )
+        warnings = [
+            rec.message for rec in caplog.records if rec.levelno == logging.WARNING
+        ]
+        if not expected_warnings:
+            assert warnings == []
+        for expected in expected_warnings:
+            assert any(expected in message for message in warnings), warnings
+
+    def test_normalize_keeps_links(self):
+        """
+        Test that ModelSystem.normalize() keeps the three links between the container,
+        its system definition and its configuration pointing to the same objects.
+        """
+        model_system = ModelSystem.from_ase_atoms(ase.build.bulk('Si'), logger=logger)
+        simulation = Simulation(model_system=model_system)
+        archive = EntryArchive(data=simulation)
+        definition = model_system.system_definitions[0]
+        configuration = model_system.configurations[0]
+
+        assert model_system.representative_configuration is configuration
+        assert definition.representative_configuration is configuration
+        assert configuration.system_definition is definition
+
+        model_system.normalize(archive, logger)
+
+        assert model_system.representative_configuration is configuration
+        assert definition.representative_configuration is configuration
+        assert configuration.system_definition is definition
 
 
 @pytest.mark.parametrize('branching', [True, False])
@@ -775,11 +882,11 @@ def test_branch_depth_if_needed(branching):
     """
     Simplistic test verifying branch_depth logic.
     """
-    parent = ModelSystem(is_representative=True, branch_label='Parent')
-    child = ModelSystem(branch_label='Child')
+    parent = SystemDefinition(branch_label='Parent')
+    child = SystemDefinition(branch_label='Child')
     if branching:
         parent.sub_systems.append(child)
-    sim = Simulation(model_system=[parent])
+    sim = Simulation(model_system=ModelSystem(system_definitions=[parent]))
     sim._set_system_branch_depth(system_parent=parent)
     # Check if child depth is 1 if branching is True, else child doesn't exist
     if branching:
@@ -789,27 +896,23 @@ def test_branch_depth_if_needed(branching):
         pass
 
 
-def make_water_cu_system(n_h2o: int) -> ModelSystem:
+def make_water_cu_system(n_h2o: int) -> SystemDefinition:
     """
-    Build a root ModelSystem with:
+    Build a root SystemDefinition with:
       - one group_H2O branch containing n_h2o leaves (each H2O),
       - one Cu leaf,
     and with proper particle_states and particle_indices.
     """
-    root = ModelSystem(is_representative=True)
-    # Add a trivial Representation so normalization doesn't bail out
-    ac = AlternativeRepresentation(periodic_boundary_conditions=[False, False, False])
-    ac.positions = np.zeros((0, 3)) * ureg.angstrom
-    root.representations.append(ac)
+    root = SystemDefinition()
 
     # group_H2O branch
-    group = ModelSystem(branch_label='group_H2O', is_representative=False)
+    group = SystemDefinition(branch_label='group_H2O')
     root.sub_systems.append(group)
 
     group_indices = []
     # for each water molecule
     for _ in range(n_h2o):
-        leaf = ModelSystem(branch_label='H2O', is_representative=False)
+        leaf = SystemDefinition(branch_label='H2O')
         mol_indices = []
         # H, H, O
         for sym, Z in (('H', 1), ('H', 1), ('O', 8)):
@@ -823,7 +926,7 @@ def make_water_cu_system(n_h2o: int) -> ModelSystem:
     group.particle_indices = group_indices
 
     # Cu leaf
-    cu_leaf = ModelSystem(branch_label='Cu', is_representative=False)
+    cu_leaf = SystemDefinition(branch_label='Cu')
     root.sub_systems.append(cu_leaf)
     st_cu = AtomState(chemical_symbol='Cu', atomic_number=29)
     root.particle_states.append(st_cu)
@@ -842,7 +945,7 @@ def test_hierarchical_composition_and_branch_depth(n_h2o):
     root = make_water_cu_system(n_h2o)
 
     # Wrap in a Simulation so that .normalize() will set branch_depth & composition_formula
-    sim = Simulation(model_system=[root])
+    sim = Simulation(model_system=ModelSystem(system_definitions=[root]))
 
     # Before normalize, branch_depth and composition_formula are unset
     assert root.branch_depth is None
@@ -883,21 +986,21 @@ class TestModelSystemBondFunctions:
       - is_molecule
     """
 
-    def make_simple_system(self) -> ModelSystem:
+    def make_simple_system(self) -> SystemDefinition:
         """
         Build a root system with 4 particles and a single child subsystem.
         Root bonds: [(0,1), (1,2), (2,3)] (a linear chain).
         Child subsystem: particle_indices = [1, 2].
         """
         # Root system with 4 particles
-        root = ModelSystem(is_representative=True)
+        root = SystemDefinition()
         for sym in ['H', 'O', 'O', 'H']:
             root.particle_states.append(AtomState(chemical_symbol=sym))
         root.n_particles = 4
         root.bond_list = [(0, 1), (1, 2), (2, 3)]  # linear chain H-O-O-H
 
         # Child subsystem (middle two particles)
-        child = ModelSystem(branch_label='child', is_representative=False)
+        child = SystemDefinition(branch_label='child')
         child.particle_indices = [1, 2]
         root.sub_systems.append(child)
 
@@ -953,7 +1056,7 @@ class TestModelSystemBondFunctions:
         For a root system with no bonds defined, get_bond_list() returns an empty
         array with shape (0, 2) and dtype int32.
         """
-        root = ModelSystem()
+        root = SystemDefinition()
         root.bond_list = None
         out = root.get_bond_list()
         assert isinstance(out, np.ndarray)
@@ -966,7 +1069,7 @@ class TestModelSystemBondFunctions:
         cross-boundary bond exists, or for single-particle subsystems without bonds.
         """
 
-        def clear_cache(ms: ModelSystem):
+        def clear_cache(ms: SystemDefinition):
             """
             Clear the bond cache to ensure fresh bond checks.
             """
@@ -1000,7 +1103,7 @@ class TestModelSystemBondFunctions:
         clear_cache(child)
 
         # Single-particle subsystem should also fail (no bonds)
-        single = ModelSystem(particle_indices=[1])
+        single = SystemDefinition(particle_indices=[1])
         root.sub_systems.append(single)
         assert single.is_molecule() is False
 
@@ -1009,7 +1112,7 @@ class TestModelSystemBondFunctions:
 
         # Case 4: Single-particle subsystem bonded to outside → fails
         root.bond_list = [(1, 0)]
-        isolated = ModelSystem(
+        isolated = SystemDefinition(
             branch_label='isolated', particle_indices=[3]
         )  # Single atom
         root.sub_systems.append(isolated)
@@ -1031,13 +1134,13 @@ class TestModelSystemBondFunctions:
         is_atomic() is True only when all relevant particle_states are AtomState,
         with [] and any CG/generic presence yielding False.
         """
-        ms = ModelSystem()
+        ms = SystemDefinition()
         for s in states:
             ms.particle_states.append(s)
         assert ms.is_atomic() is expected
 
     def test_is_atomic_subsystem_uses_referenced_particle_state_types(self):
-        root = ModelSystem()
+        root = SystemDefinition()
         root.particle_states.extend(
             [
                 AtomState(chemical_symbol='H'),
@@ -1046,11 +1149,11 @@ class TestModelSystemBondFunctions:
             ]
         )
 
-        atomic_child = ModelSystem()
+        atomic_child = SystemDefinition()
         atomic_child.particle_indices = [0, 2]
         root.sub_systems.append(atomic_child)
 
-        mixed_child = ModelSystem()
+        mixed_child = SystemDefinition()
         mixed_child.particle_indices = [0, 1]
         root.sub_systems.append(mixed_child)
 
@@ -1067,7 +1170,7 @@ class TestModelSystemSymbols:
         """
         Root .symbols returns the particle_states' symbols in order.
         """
-        ms = ModelSystem()
+        ms = SystemDefinition()
         for s in ['H', 'O', 'H', 'O']:
             ms.particle_states.append(AtomState(chemical_symbol=s))
         assert ms.get_symbols() == ['H', 'O', 'H', 'O']
@@ -1077,10 +1180,10 @@ class TestModelSystemSymbols:
         Child .symbols slices from the root by particle_indices, preserving order
         and duplicates exactly as in particle_indices.
         """
-        root = ModelSystem()
+        root = SystemDefinition()
         for s in ['H', 'O', 'H', 'O']:
             root.particle_states.append(AtomState(chemical_symbol=s))
-        child = ModelSystem()
+        child = SystemDefinition()
         child.particle_indices = [3, 0, 0, 1]
         root.sub_systems.append(child)
         assert child.get_symbols() == ['O', 'H', 'H', 'O']
@@ -1089,10 +1192,10 @@ class TestModelSystemSymbols:
         """
         Child .symbols returns [] when particle_indices is None (no slice defined).
         """
-        root = ModelSystem()
+        root = SystemDefinition()
         for s in ['H', 'O']:
             root.particle_states.append(AtomState(chemical_symbol=s))
-        child = ModelSystem()
+        child = SystemDefinition()
         child.particle_indices = None
         root.sub_systems.append(child)
         assert child.get_symbols() == []
@@ -1102,10 +1205,10 @@ class TestModelSystemSymbols:
         Child .symbols returns [] when any index in particle_indices is out of range
         for the root symbols.
         """
-        root = ModelSystem()
+        root = SystemDefinition()
         for s in ['H', 'O']:
             root.particle_states.append(AtomState(chemical_symbol=s))
-        child = ModelSystem()
+        child = SystemDefinition()
         child.particle_indices = [0, 2]  # 2 is out of range
         root.sub_systems.append(child)
         assert child.get_symbols() == []
@@ -1115,10 +1218,10 @@ class TestModelSystemSymbols:
         Policy test for negative indices in particle_indices. Marked xfail because
         Python list semantics wrap; enable and adjust if you decide to forbid wrapping.
         """
-        root = ModelSystem()
+        root = SystemDefinition()
         for s in ['H', 'O', 'H']:
             root.particle_states.append(AtomState(chemical_symbol=s))
-        child = ModelSystem()
+        child = SystemDefinition()
         child.particle_indices = [-1, 0]
         root.sub_systems.append(child)
         assert child.get_symbols() == []
@@ -1128,12 +1231,12 @@ class TestModelSystemSymbols:
         Nested subsystem: ensure a grandchild slices symbols from the ultimate root,
         not from its immediate parent’s (potentially reordered) view.
         """
-        root = ModelSystem()
+        root = SystemDefinition()
         for s in ['H', 'O', 'H', 'O', 'Cu']:
             root.particle_states.append(AtomState(chemical_symbol=s))
-        mid = ModelSystem()
+        mid = SystemDefinition()
         root.sub_systems.append(mid)
-        leaf = ModelSystem()
+        leaf = SystemDefinition()
         mid.sub_systems.append(leaf)
         mid.particle_indices = [0, 1, 2, 3, 4]  # whole set
         leaf.particle_indices = [3, 4, 0]  # pick from root order via leaf
@@ -1149,9 +1252,8 @@ class TestModelSystemSubsystemValidation:
       - non-root parent: membership-based validation (ok / parent missing indices / not-a-subset)
     """
 
-    def _mk_root_with_particles(self, n: int) -> ModelSystem:
-        root = ModelSystem(is_representative=True)
-        root.positions = np.zeros((n, 3)) * ureg.angstrom
+    def _mk_root_with_particles(self, n: int) -> SystemDefinition:
+        root = SystemDefinition()
         for _ in range(n):
             root.particle_states.append(AtomState(chemical_symbol='H'))
         return root
@@ -1165,7 +1267,7 @@ class TestModelSystemSubsystemValidation:
 
     def test_child_no_indices_warns(self, caplog):
         root = self._mk_root_with_particles(2)
-        child = ModelSystem()
+        child = SystemDefinition()
         child.particle_indices = None
         root.sub_systems.append(child)
 
@@ -1173,14 +1275,14 @@ class TestModelSystemSubsystemValidation:
             child._validate_subsystem(logger)
 
         assert any(
-            'Cannot validate ModelSystem subsystem without particle_indices'
+            'Cannot validate SystemDefinition subsystem without particle_indices'
             in rec.message
             for rec in caplog.records
         )
 
     def test_root_parent_valid_indices_pass(self):
         root = self._mk_root_with_particles(4)
-        child = ModelSystem()
+        child = SystemDefinition()
         child.particle_indices = [0, 3]
         root.sub_systems.append(child)
 
@@ -1193,7 +1295,7 @@ class TestModelSystemSubsystemValidation:
         (If this test fails, check the condition: it should be 'i >= 0 and i < n_particles'.)
         """
         root = self._mk_root_with_particles(3)
-        child = ModelSystem()
+        child = SystemDefinition()
         child.particle_indices = [-1, 1]
         root.sub_systems.append(child)
 
@@ -1205,7 +1307,7 @@ class TestModelSystemSubsystemValidation:
         Out-of-range indices must be rejected under root-parent path.
         """
         root = self._mk_root_with_particles(3)  # valid indices: 0,1,2
-        child = ModelSystem()
+        child = SystemDefinition()
         child.particle_indices = [0, 3]  # 3 is OOB
         root.sub_systems.append(child)
 
@@ -1217,8 +1319,8 @@ class TestModelSystemSubsystemValidation:
         For non-root parents, if the parent's particle_indices is None, log an error and return.
         """
         root = self._mk_root_with_particles(3)
-        mid = ModelSystem()
-        leaf = ModelSystem()
+        mid = SystemDefinition()
+        leaf = SystemDefinition()
         # Parent (mid) has no indices:
         mid.particle_indices = None
         # Leaf does have indices:
@@ -1231,7 +1333,7 @@ class TestModelSystemSubsystemValidation:
             leaf._validate_subsystem(logger)
 
         assert any(
-            'Cannot validate ModelSystem subsystem without parent particle_indices'
+            'Cannot validate SystemDefinition subsystem without parent particle_indices'
             in rec.message
             for rec in caplog.records
         )
@@ -1241,9 +1343,9 @@ class TestModelSystemSubsystemValidation:
         For non-root parents, child's indices must be a subset of parent's indices.
         """
         root = self._mk_root_with_particles(4)  # valid: 0,1,2,3
-        mid = ModelSystem()
+        mid = SystemDefinition()
         mid.particle_indices = [1, 2, 3]
-        leaf = ModelSystem()
+        leaf = SystemDefinition()
         leaf.particle_indices = [2]
 
         root.sub_systems.append(mid)
@@ -1257,9 +1359,9 @@ class TestModelSystemSubsystemValidation:
         For non-root parents, indices not contained in parent's indices must assert.
         """
         root = self._mk_root_with_particles(4)
-        mid = ModelSystem()
+        mid = SystemDefinition()
         mid.particle_indices = [0, 1]  # parent subset
-        leaf = ModelSystem()
+        leaf = SystemDefinition()
         leaf.particle_indices = [2]  # not in parent subset
 
         root.sub_systems.append(mid)
@@ -1270,15 +1372,13 @@ class TestModelSystemSubsystemValidation:
 
     def test_root_parent_without_any_particle_info_errors(self, caplog):
         """
-        Root has no positions/particle_states/velocities → log error and return.
+        Root has no particle count (no n_particles, no particle_states) → log error
+        and return.
         """
-        root = ModelSystem(is_representative=True)
-        # Explicitly ensure all three are missing/empty:
-        root.positions = None
-        root.velocities = None
-        # Leave particle_states empty
+        root = SystemDefinition()
+        # Leave n_particles unset and particle_states empty
 
-        child = ModelSystem()
+        child = SystemDefinition()
         child.particle_indices = [0]
         root.sub_systems.append(child)
 
@@ -1286,7 +1386,7 @@ class TestModelSystemSubsystemValidation:
             child._validate_subsystem(logger)
 
         assert any(
-            'Cannot validate ModelSystem subsystem without root particle positions.'
+            'Cannot validate SystemDefinition subsystem without the root particle count.'
             in rec.message
             for rec in caplog.records
         )
@@ -1295,14 +1395,14 @@ class TestModelSystemSubsystemValidation:
 class TestGetRootSystemCycleDetection:
     def test_root_returns_self(self):
         """A root should return itself."""
-        root = ModelSystem(branch_label='A')
+        root = SystemDefinition(branch_label='A')
         assert root.get_root_system() is root
 
     def test_nested_returns_root(self):
         """A deep child should resolve to the top-most root."""
-        a = ModelSystem(branch_label='A')
-        b = ModelSystem(branch_label='B')
-        c = ModelSystem(branch_label='C')
+        a = SystemDefinition(branch_label='A')
+        b = SystemDefinition(branch_label='B')
+        c = SystemDefinition(branch_label='C')
 
         a.sub_systems.append(b)  # sets b.m_parent = a
         b.sub_systems.append(c)  # sets c.m_parent = b
@@ -1311,7 +1411,7 @@ class TestGetRootSystemCycleDetection:
 
     def test_self_cycle_raises(self):
         """Direct self-cycle must be detected and raise."""
-        a = ModelSystem(branch_label='A')
+        a = SystemDefinition(branch_label='A')
         a.m_parent = a  # create self-cycle
 
         with pytest.raises(RuntimeError, match='Cycle'):
@@ -1319,9 +1419,9 @@ class TestGetRootSystemCycleDetection:
 
     def test_long_cycle_raises(self):
         """Longer cycle A -> B -> C -> A must be detected and raise."""
-        a = ModelSystem(branch_label='A')
-        b = ModelSystem(branch_label='B')
-        c = ModelSystem(branch_label='C')
+        a = SystemDefinition(branch_label='A')
+        b = SystemDefinition(branch_label='B')
+        c = SystemDefinition(branch_label='C')
 
         a.sub_systems.append(b)  # b.m_parent = a
         b.sub_systems.append(c)  # c.m_parent = b
@@ -1332,8 +1432,8 @@ class TestGetRootSystemCycleDetection:
 
     def test_two_node_cycle_raises(self):
         """Two-node cycle B <-> C must be detected and raise."""
-        b = ModelSystem(branch_label='B')
-        c = ModelSystem(branch_label='C')
+        b = SystemDefinition(branch_label='B')
+        c = SystemDefinition(branch_label='C')
 
         # Create 2-node cycle directly
         b.m_parent = c
@@ -1341,37 +1441,6 @@ class TestGetRootSystemCycleDetection:
 
         with pytest.raises(RuntimeError, match='Cycle'):
             b.get_root_system()
-
-
-class TestRepresentativeFlagOnSubsystem:
-    def test_subsystem_representative_flag_is_cleared_on_normalize(self):
-        """
-        If a child ModelSystem is marked as representative, normalize() must
-        clear it (set to False) since only the root may be representative.
-        """
-        root = ModelSystem(is_representative=True)
-        child = ModelSystem(is_representative=True)  # incorrectly representative
-        root.sub_systems.append(child)  # establishes parent-child relationship
-
-        # sanity pre-condition
-        assert child.is_representative is True
-
-        # normalize only the child; it should un-set its representative flag
-        child.normalize(EntryArchive(), logger=logger)
-        assert child.is_representative is False
-
-    def test_root_representative_flag_is_preserved_on_normalize(self):
-        """
-        The root ModelSystem may be representative; normalize() must not
-        clear this flag on the root.
-        """
-        root = ModelSystem(is_representative=True)
-
-        # sanity pre-condition
-        assert root.is_representative is True
-
-        root.normalize(EntryArchive(), logger=logger)
-        assert root.is_representative is True
 
 
 def test_wyckoff_sites_property():
@@ -1430,8 +1499,9 @@ def test_site_multiplicities_are_intrinsic(cell_kind):
     }
     ase_atoms = cells[cell_kind]
 
-    sys = ModelSystem.from_ase_atoms(ase_atoms, logger=logger)
-    sys.type = 'bulk'
+    model_system = ModelSystem.from_ase_atoms(ase_atoms, logger=logger)
+    model_system.system_definitions[0].type = 'bulk'
+    sys = model_system.configurations[0]
     Symmetry().resolve_bulk_symmetry(sys, logger)
 
     local = sys.local_symmetry
@@ -1514,8 +1584,9 @@ def test_symmetry_analysis_fields(
         pbc=True,
     )
 
-    sys = ModelSystem.from_ase_atoms(ase_atoms, logger=logger)
-    sys.type = 'bulk'
+    model_system = ModelSystem.from_ase_atoms(ase_atoms, logger=logger)
+    model_system.system_definitions[0].type = 'bulk'
+    sys = model_system.configurations[0]
     symmetry = Symmetry()
 
     # Directly call resolve_bulk_symmetry to test the implementation

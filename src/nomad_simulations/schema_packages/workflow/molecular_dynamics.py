@@ -19,7 +19,7 @@ from nomad.datamodel.datamodel import EntryArchive
 from nomad.metainfo import MEnum, Quantity, Reference, Section, SubSection
 
 from nomad_simulations.schema_packages.errors import ErrorEstimate
-from nomad_simulations.schema_packages.model_system import ModelSystem
+from nomad_simulations.schema_packages.model_system import Configuration
 from nomad_simulations.schema_packages.numerical_settings import NumericalSettings
 from nomad_simulations.schema_packages.physical_property import PhysicalProperty
 from nomad_simulations.schema_packages.properties.structure import RadiusOfGyration
@@ -1108,10 +1108,10 @@ class MolecularDynamicsResults(SerialWorkflowResults):
     )
 
     trajectory = Quantity(
-        type=Reference(ModelSystem),
+        type=Reference(Configuration),
         shape=['n_steps'],
         description="""
-        Reference to the system of each step in the trajectory.
+        Reference to the configuration of each step in the trajectory.
         """,
     )
 
@@ -1158,7 +1158,8 @@ class MolecularDynamicsResults(SerialWorkflowResults):
         n_traj_split = 10  # number of intervals to split trajectory into for averaging
         try:
             n_prune = int(
-                self._universe.trajectory.n_frames / len(archive.data.model_system)
+                self._universe.trajectory.n_frames
+                / len(archive.data.model_system.configurations)
             )
         except Exception:
             n_prune = 1
@@ -1275,7 +1276,7 @@ class MolecularDynamicsResults(SerialWorkflowResults):
         """
         try:
             data = archive.data
-            sec_systems = data.model_system
+            sec_systems = data.model_system.configurations
             sec_outputs = data.outputs
         except Exception:
             logger.warning('Could not access archive data for populating output RGs')
@@ -1322,11 +1323,9 @@ class MolecularDynamicsResults(SerialWorkflowResults):
 
         try:
             data = archive.data
-            # Use the first system that has sub_systems (topology frame),
-            # since representative_system_index may point to a trajectory frame
-            # with no sub_systems.
+            # Use the first system definition that has sub_systems (topology).
             sec_system = next(
-                (s for s in data.model_system if s.sub_systems),
+                (s for s in data.model_system.system_definitions if s.sub_systems),
                 None,
             )
             sec_outputs = data.outputs
@@ -1336,7 +1335,7 @@ class MolecularDynamicsResults(SerialWorkflowResults):
 
         if sec_system is None:
             logger.warning(
-                'Could not find a system with sub_systems for RG calculation'
+                'Could not find a system definition with sub_systems for RG calculation'
             )
             return []
 
@@ -1371,11 +1370,15 @@ class MolecularDynamicsResults(SerialWorkflowResults):
     def normalize(self, archive, logger):
         super().normalize(archive, logger)
 
-        # Populate n_steps and trajectory references from parsed model_system list
-        model_systems = archive.data.model_system if archive.data else []
-        if model_systems and self.n_steps is None:
-            self.n_steps = len(model_systems)
-            self.trajectory = model_systems
+        # Populate n_steps and trajectory references from the parsed configurations
+        configurations = (
+            archive.data.model_system.configurations
+            if archive.data and archive.data.model_system is not None
+            else []
+        )
+        if configurations and self.n_steps is None:
+            self.n_steps = len(configurations)
+            self.trajectory = configurations
 
         self._universe = self.get_universe(archive)
         if self._universe is None:

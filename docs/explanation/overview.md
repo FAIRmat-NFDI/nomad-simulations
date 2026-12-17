@@ -12,7 +12,6 @@ Guidance for how `Simulation`, `BaseSimulation`, and `Program` are structured an
 
 Conceptual guidance for modeling system structure and ownership.
 
-- [Representation Architecture](model_system/representation.md)
 - [Electronic States](model_system/electronic_states.md)
 
 ## Model Method

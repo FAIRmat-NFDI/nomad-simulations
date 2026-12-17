@@ -1,24 +1,16 @@
-# Create bulk system with an active site
-bulk = ModelSystem(
-    is_representative=True,
-    lattice_vectors=...,
-    # ... bulk properties
-)
+from nomad_simulations.schema_packages.model_system import SystemDefinition
 
-# Define active site as sub-system
-active_site = ModelSystem(
+# Root system definition of a bulk with an active site
+bulk = SystemDefinition()  # particle_states, periodic_boundary_conditions, ...
+
+# Define the active site as a subsystem
+active_site = SystemDefinition(
     type='active_atom',
-    particle_indices=[0, 5, 12]  # References particles in parent
+    particle_indices=[0, 5, 12],  # indices into the root particle order
 )
 bulk.sub_systems.append(active_site)
 
-# Navigate down the hierarchy
-for subsystem in bulk.sub_systems:
-    # Each subsystem is itself a ModelSystem with direct access to geometry
-    positions = subsystem.positions
-    lattice = subsystem.lattice_vectors
-
-    # And each can have its own alternative representations
-    for rep in subsystem.representations:
-        if rep.name == 'primitive':
-            primitive_lattice = rep.lattice_vectors
+# The positions of the active site in one configuration
+for configuration in model_system.configurations:
+    if configuration.system_definition is bulk:
+        site_positions = configuration.positions[active_site.particle_indices]
