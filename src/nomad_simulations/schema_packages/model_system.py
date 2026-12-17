@@ -1304,7 +1304,19 @@ class SystemDefinition(System):  # SlowVaryingModel
         description="""
         Configuration on which the structure-dependent properties of this system
         definition (`type`, `dimensionality`, `representative_symmetry`) are determined.
-        Stated by the parser; unset means unknown.
+        Stated by the parser; unset means unknown. Set on root definitions only: a
+        subsystem shares the configurations of its root and is selected by
+        `particle_indices`.
+        """,
+    )
+
+    representative_configuration_index = Quantity(
+        type=np.int32,
+        description="""
+        Parser input: index of the representative configuration in
+        `ModelSystem.configurations`; a negative index counts from the end. Resolved
+        into `representative_configuration` and cleared before normalization. Set on
+        root definitions only, as `representative_configuration`.
         """,
     )
 
@@ -1824,6 +1836,15 @@ class Configuration(ArchiveSection):  # FastVaryingModel
         """,
     )
 
+    system_definition_index = Quantity(
+        type=np.int32,
+        description="""
+        Parser input: index of the system definition in `ModelSystem.system_definitions`;
+        a negative index counts from the end. Resolved into `system_definition` and
+        cleared before normalization.
+        """,
+    )
+
     positions = Quantity(
         type=np.float64,
         shape=['*', 3],
@@ -2190,10 +2211,22 @@ class ModelSystem(ArchiveSection):
         """,
     )
 
+    representative_configuration_index = Quantity(
+        type=np.int32,
+        description="""
+        Parser input: index of the representative configuration in `configurations`; a
+        negative index counts from the end (`-1` is the last). Resolved into
+        `representative_configuration` and cleared before normalization.
+        """,
+    )
+
     def normalize(self, archive: 'EntryArchive', logger: 'BoundLogger') -> None:
         """
         Tasks executed:
 
+        - Warn about and unset the link indices (`system_definition_index`,
+          `representative_configuration_index`) the parser left unresolved; the
+          references are left as stated, so they stay unset unless set directly.
         - Check the consistency of each configuration with its system definition:
           the number of positions against the number of particles, and periodic boundary
           conditions against the presence of lattice vectors.
@@ -2205,6 +2238,33 @@ class ModelSystem(ArchiveSection):
         configurations are final here, and every write stays within this container.
         """
         super().normalize(archive, logger)
+
+        # The parser resolves the link indices into references before normalization; an
+        # index still set means it did not, so it is reported and unset.
+        unresolved: set[str] = set()
+        for config_section in self.configurations:
+            if config_section.system_definition_index is not None:
+                unresolved.add('Configuration.system_definition_index')
+                config_section.system_definition_index = None
+        # Subsystems included: they should not carry the index, but one that does is
+        # reported and unset as well.
+        sections: list = [self]
+        pending = list(self.system_definitions)
+        while pending:
+            definition = pending.pop()
+            sections.append(definition)
+            pending.extend(definition.sub_systems)
+        for section in sections:
+            if section.representative_configuration_index is not None:
+                unresolved.add(
+                    f'{section.m_def.name}.representative_configuration_index'
+                )
+                section.representative_configuration_index = None
+        if unresolved:
+            logger.warning(
+                'Link indices still set at normalization were unset; their references are left as stated.',
+                indices=sorted(unresolved),
+            )
 
         count_mismatch: list[int] = []
         missing_cell: list[int] = []

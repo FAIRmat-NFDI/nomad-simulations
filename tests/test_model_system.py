@@ -1,3 +1,4 @@
+import json
 import logging
 
 import ase
@@ -95,6 +96,80 @@ def _add_third_position(model_system: ModelSystem) -> None:
 def _unset_representative(model_system: ModelSystem) -> None:
     """Unset the representative configuration of the system definition."""
     model_system.system_definitions[0].representative_configuration = None
+
+
+def _two_definitions_five_configurations() -> dict:
+    """
+    Si (`d0`, with one subsystem `d0s`) for `c0`-`c2` and NaCl (`d1`) for `c3`-`c4`,
+    all links stated: `d0` → `c0`, `d1` → `c3`, the container `ms` → `c0`.
+    """
+    model_system = ModelSystem()
+    sections: dict = {'ms': model_system}
+    configuration_labels = iter(['c0', 'c1', 'c2', 'c3', 'c4'])
+    for label, atoms, n_configurations in (
+        ('d0', ase.build.bulk('Si'), 3),
+        ('d1', ase.build.bulk('NaCl', 'rocksalt', a=5.64), 2),
+    ):
+        definition = SystemDefinition(
+            particle_states=[
+                AtomState(chemical_symbol=symbol)
+                for symbol in atoms.get_chemical_symbols()
+            ],
+            periodic_boundary_conditions=[True, True, True],
+        )
+        model_system.system_definitions.append(definition)
+        sections[label] = definition
+        for _ in range(n_configurations):
+            configuration = Configuration(
+                positions=atoms.get_positions() * ureg.angstrom,
+                lattice_vectors=atoms.get_cell().array * ureg.angstrom,
+                system_definition=definition,
+            )
+            model_system.configurations.append(configuration)
+            sections[next(configuration_labels)] = configuration
+    subsystem = SystemDefinition(particle_indices=[0])
+    sections['d0'].sub_systems.append(subsystem)
+    sections['d0s'] = subsystem
+    sections['d0'].representative_configuration = sections['c0']
+    sections['d1'].representative_configuration = sections['c3']
+    model_system.representative_configuration = sections['c0']
+    return sections
+
+
+def _leave_no_index(sections: dict) -> None:
+    pass
+
+
+def _leave_agreeing_indices(sections: dict) -> None:
+    sections['c4'].system_definition_index = 1
+    sections['d1'].representative_configuration_index = 3
+    sections['ms'].representative_configuration_index = 0
+
+
+def _leave_contradicting_index(sections: dict) -> None:
+    sections['c4'].system_definition_index = 0  # the reference says d1
+
+
+def _leave_index_without_reference(sections: dict) -> None:
+    sections['c2'].system_definition = None
+    sections['c2'].system_definition_index = 0
+
+
+def _leave_indices_on_two_configurations(sections: dict) -> None:
+    sections['c1'].system_definition_index = 0
+    sections['c3'].system_definition_index = 1
+
+
+def _leave_out_of_range_index(sections: dict) -> None:
+    sections['ms'].representative_configuration_index = 7
+
+
+def _leave_negative_index(sections: dict) -> None:
+    sections['ms'].representative_configuration_index = -1
+
+
+def _leave_index_on_subsystem(sections: dict) -> None:
+    sections['d0s'].representative_configuration_index = 0
 
 
 class TestModelSystem:
@@ -875,6 +950,103 @@ class TestModelSystem:
         assert model_system.representative_configuration is configuration
         assert definition.representative_configuration is configuration
         assert configuration.system_definition is definition
+
+    @pytest.mark.parametrize(
+        'leave_indices, expected_links, expected_unresolved',
+        [
+            pytest.param(
+                _leave_no_index,
+                {'c4.sd': 'd1', 'd1.rc': 'c3', 'ms.rc': 'c0'},
+                None,
+                id='no-index',
+            ),
+            pytest.param(
+                _leave_agreeing_indices,
+                {'c4.sd': 'd1', 'd1.rc': 'c3', 'ms.rc': 'c0'},
+                [
+                    'Configuration.system_definition_index',
+                    'ModelSystem.representative_configuration_index',
+                    'SystemDefinition.representative_configuration_index',
+                ],
+                id='agrees-with-reference',
+            ),
+            pytest.param(
+                _leave_contradicting_index,
+                {'c4.sd': 'd1'},
+                ['Configuration.system_definition_index'],
+                id='contradicts-reference',
+            ),
+            pytest.param(
+                _leave_index_without_reference,
+                {'c2.sd': None},
+                ['Configuration.system_definition_index'],
+                id='index-without-reference',
+            ),
+            pytest.param(
+                _leave_indices_on_two_configurations,
+                {'c1.sd': 'd0', 'c3.sd': 'd1'},
+                ['Configuration.system_definition_index'],
+                id='two-sections-one-name',
+            ),
+            pytest.param(
+                _leave_out_of_range_index,
+                {'ms.rc': 'c0'},
+                ['ModelSystem.representative_configuration_index'],
+                id='out-of-range',
+            ),
+            pytest.param(
+                _leave_negative_index,
+                {'ms.rc': 'c0'},
+                ['ModelSystem.representative_configuration_index'],
+                id='negative',
+            ),
+            pytest.param(
+                _leave_index_on_subsystem,
+                {'d0.rc': 'c0'},
+                ['SystemDefinition.representative_configuration_index'],
+                id='on-subsystem',
+            ),
+        ],
+    )
+    def test_normalize_unsets_link_indices(
+        self, caplog, leave_indices, expected_links, expected_unresolved
+    ):
+        """
+        Test that `ModelSystem.normalize` unsets every link index a parser left
+        unresolved, reports their names in one warning, and neither resolves an index
+        nor changes a stated reference.
+        """
+        sections = _two_definitions_five_configurations()
+        model_system = sections['ms']
+        archive = EntryArchive(data=Simulation(model_system=model_system))
+        leave_indices(sections)
+
+        with caplog.at_level(logging.WARNING):
+            model_system.normalize(archive, logger)
+
+        for label, section in sections.items():
+            for name in (
+                'system_definition_index',
+                'representative_configuration_index',
+            ):
+                if name in section.m_def.all_quantities:
+                    assert getattr(section, name) is None, (label, name)
+        targets = {id(section): label for label, section in sections.items()}
+        for link, expected in expected_links.items():
+            label, kind = link.split('.')
+            name = (
+                'system_definition' if kind == 'sd' else 'representative_configuration'
+            )
+            target = getattr(sections[label], name)
+            assert (targets[id(target)] if target is not None else None) == expected, (
+                link
+            )
+        reported = [
+            json.loads(rec.message)['indices']
+            for rec in caplog.records
+            if 'Link indices still set' in rec.message
+        ]
+        assert reported == ([expected_unresolved] if expected_unresolved else [])
 
 
 @pytest.mark.parametrize('branching', [True, False])
