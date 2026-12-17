@@ -303,6 +303,12 @@ def test_archive_to_universe_uses_frame_linked_definition(
     assert universe.atoms.names.tolist() == ['O', 'H', 'O', 'H']
     assert universe.atoms.molnums.tolist() == [0, 1, 0, 1]
     np.testing.assert_array_equal(universe.bonds.indices, [[0, 2], [1, 3]])
+    configurations = archive.data.model_system.configurations
+    for frame_index, configuration in enumerate(configurations):
+        np.testing.assert_allclose(
+            universe.trajectory[frame_index].positions,
+            configuration.positions.to('angstrom').magnitude,
+        )
     assert archive.m_to_dict() == before
 
 
@@ -342,6 +348,36 @@ def test_archive_to_universe_rejects_invalid_definition_links(
     assert archive_to_universe(two_definition_archive) is None
     assert message in caplog.text.lower()
     assert two_definition_archive.m_to_dict() == before
+
+
+@pytest.mark.parametrize(
+    ('positions', 'message'),
+    [
+        pytest.param(None, 'has no positions', id='missing'),
+        pytest.param(np.zeros((1, 3)), 'invalid positions shape', id='one-row'),
+        pytest.param(np.zeros((4, 2)), 'invalid positions shape', id='wrong-width'),
+        pytest.param(np.empty((0, 3)), 'invalid positions shape', id='empty'),
+        pytest.param(np.full((4, 3), np.nan), 'non-finite positions', id='non-finite'),
+    ],
+)
+def test_archive_to_universe_rejects_invalid_frame_positions(
+    two_definition_archive, caplog, positions, message
+):
+    archive = two_definition_archive
+    frames = archive.data.model_system.configurations
+    frame = frames[1]
+    frame.positions = None if positions is None else positions * ureg.angstrom
+
+    assert archive_to_universe(archive) is None
+    assert message in caplog.text.lower()
+    assert len(frames) == 2
+    assert frames[1] is frame
+    if positions is None:
+        assert frame.positions is None
+    else:
+        np.testing.assert_array_equal(
+            frame.positions.to('angstrom').magnitude, positions
+        )
 
 
 def test_archive_to_universe_interleaved_molecules_keep_particle_membership():

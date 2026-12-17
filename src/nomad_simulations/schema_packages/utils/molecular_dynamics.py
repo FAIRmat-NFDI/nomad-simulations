@@ -422,8 +422,9 @@ def archive_to_universe(
 
     All analyzed configurations must link to the same root ``SystemDefinition``
     of the simulation. The definition must have ``n_particles`` and one
-    ``particle_states`` entry per particle, and at least one configuration must
-    have positions.
+    ``particle_states`` entry per particle. Every configuration must provide
+    finite positions of shape ``(n_particles, 3)``. An invalid frame prevents
+    reconstruction rather than being dropped or filled with substitute positions.
     Its optional subsystem hierarchy is interpreted as molecule groups, molecules,
     monomer groups, and monomers. Each section in that hierarchy must provide a
     one-dimensional ``particle_indices`` array of zero-based *global* particle
@@ -730,20 +731,38 @@ def _archive_to_universe_with_definition(
     n_residues = len(resnames)
 
     # get the atom positions, velocities, and box dimensions
-    positions = np.zeros(shape=(n_frames, n_atoms, 3))
+    expected_position_shape = (int(n_atoms), 3)
+    positions = np.empty((n_frames, *expected_position_shape))
     dimensions = np.zeros(shape=(n_frames, 6))
     has_velocities = any(frame.velocities is not None for frame in sec_system)
     velocities = np.zeros(shape=(n_frames, n_atoms, 3)) if has_velocities else None
-    n_frames_with_positions = 0
     for frame_ind, frame in enumerate(sec_system):
         positions_frame = frame.positions
+        if positions_frame is None:
+            LOGGER.warning(
+                'Trajectory frame has no positions. Cannot build MDA universe.',
+                frame_index=frame_ind,
+            )
+            return None
+        if positions_frame.shape != expected_position_shape:
+            LOGGER.warning(
+                'Trajectory frame has an invalid positions shape. Cannot build MDA universe.',
+                frame_index=frame_ind,
+                expected_shape=expected_position_shape,
+                actual_shape=positions_frame.shape,
+            )
+            return None
+        frame_positions = positions_frame.to(ureg.angstrom).magnitude
+        if not np.isfinite(frame_positions).all():
+            LOGGER.warning(
+                'Trajectory frame has non-finite positions. Cannot build MDA universe.',
+                frame_index=frame_ind,
+            )
+            return None
+        positions[frame_ind] = frame_positions
+
         velocities_frame = frame.velocities
         latt_vec_tmp = frame.lattice_vectors
-        if positions_frame is not None:
-            positions[frame_ind] = ureg.convert(
-                positions_frame.magnitude, positions_frame.units, ureg.angstrom
-            )
-            n_frames_with_positions += 1
         if has_velocities and velocities_frame is not None:
             velocities[frame_ind] = ureg.convert(
                 velocities_frame.magnitude,
@@ -760,10 +779,6 @@ def _archive_to_universe_with_definition(
                 90,
                 90,
             ]  # TODO: extend to non-cubic boxes
-    if n_frames_with_positions == 0:
-        LOGGER.warning('No frames with positions found. Cannot build MDA universe.')
-        return None
-
     # get the bonds  # TODO extend to multiple storage options for interactions
     _bond_list = sec_system_top.bond_list
     if _bond_list is not None and len(_bond_list) > 0:
