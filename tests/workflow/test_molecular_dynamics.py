@@ -492,3 +492,32 @@ def test_malformed_later_frame_leaves_radius_of_gyration_unchanged(
         assert outputs[0].radii_of_gyration[0].value.to('angstrom').magnitude == (
             pytest.approx(4)
         )
+
+
+def test_malformed_velocities_do_not_prevent_radius_of_gyration(
+    polymer_trajectory, logger
+):
+    pytest.importorskip('MDAnalysis')
+    archive = polymer_trajectory
+    frames = list(archive.data.model_system.configurations)
+    velocity_unit = ureg.angstrom / ureg.picosecond
+    frames[0].velocities = np.arange(9).reshape(3, 3) * velocity_unit
+    frames[1].velocities = np.arange(6).reshape(3, 2) * velocity_unit
+    source_positions = [frame.positions.magnitude.copy() for frame in frames]
+    source_velocities = [frame.velocities.magnitude.copy() for frame in frames]
+    results = archive.workflow2.results
+
+    results.normalize(archive, logger)
+
+    assert results.n_steps == len(frames)
+    assert list(results.trajectory) == frames
+    (rg,) = results.radii_of_gyration
+    assert rg.value.to('angstrom').magnitude == pytest.approx([3.0, 4.0])
+    for frame, output, positions, velocities, expected_rg in zip(
+        frames, archive.data.outputs, source_positions, source_velocities, [3.0, 4.0]
+    ):
+        assert output.model_system_ref is frame
+        (output_rg,) = output.radii_of_gyration
+        assert output_rg.value.to('angstrom').magnitude == pytest.approx(expected_rg)
+        np.testing.assert_array_equal(frame.positions.magnitude, positions)
+        np.testing.assert_array_equal(frame.velocities.magnitude, velocities)
