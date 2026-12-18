@@ -414,6 +414,44 @@ def resolve_trajectory_definition(
     return topology
 
 
+def _trajectory_velocities(
+    configurations: Sequence[Configuration], frame_shape: tuple[int, int]
+) -> np.ndarray | None:
+    """Return velocities in angstrom/ps only for a complete trajectory channel."""
+    frame_velocities = [frame.velocities for frame in configurations]
+    if all(values is None for values in frame_velocities):
+        return None
+
+    # Match the dtype used by the MDAnalysis MemoryReader.
+    velocities = np.empty((len(configurations), *frame_shape), dtype=np.float32)
+    for frame_index, values in enumerate(frame_velocities):
+        if values is None:
+            LOGGER.warning(
+                'Trajectory velocities are incomplete. Omitting velocities from MDA universe.',
+                frame_index=frame_index,
+            )
+            return None
+        if values.shape != frame_shape:
+            LOGGER.warning(
+                'Trajectory frame has an invalid velocities shape. Omitting velocities from MDA universe.',
+                frame_index=frame_index,
+                expected_shape=frame_shape,
+                actual_shape=values.shape,
+            )
+            return None
+        with np.errstate(over='ignore'):
+            velocities[frame_index] = values.to(
+                ureg.angstrom / ureg.picosecond
+            ).magnitude
+        if not np.isfinite(velocities[frame_index]).all():
+            LOGGER.warning(
+                'Trajectory frame has non-finite velocities after conversion. Omitting velocities from MDA universe.',
+                frame_index=frame_index,
+            )
+            return None
+    return velocities
+
+
 def archive_to_universe(
     archive,
     method_index: int = -1,
@@ -425,6 +463,9 @@ def archive_to_universe(
     ``particle_states`` entry per particle. Every configuration must provide
     finite positions of shape ``(n_particles, 3)``. An invalid frame prevents
     reconstruction rather than being dropped or filled with substitute positions.
+    Velocities are included only if every frame supplies finite velocities of
+    that shape. Otherwise the universe contains positions but no velocities.
+
     Its optional subsystem hierarchy is interpreted as molecule groups, molecules,
     monomer groups, and monomers. Each section in that hierarchy must provide a
     one-dimensional ``particle_indices`` array of zero-based *global* particle
@@ -730,12 +771,10 @@ def _archive_to_universe_with_definition(
 
     n_residues = len(resnames)
 
-    # get the atom positions, velocities, and box dimensions
+    # Get the required positions and the box dimensions.
     expected_position_shape = (int(n_atoms), 3)
     positions = np.empty((n_frames, *expected_position_shape))
     dimensions = np.zeros(shape=(n_frames, 6))
-    has_velocities = any(frame.velocities is not None for frame in sec_system)
-    velocities = np.zeros(shape=(n_frames, n_atoms, 3)) if has_velocities else None
     for frame_ind, frame in enumerate(sec_system):
         positions_frame = frame.positions
         if positions_frame is None:
@@ -761,14 +800,7 @@ def _archive_to_universe_with_definition(
             return None
         positions[frame_ind] = frame_positions
 
-        velocities_frame = frame.velocities
         latt_vec_tmp = frame.lattice_vectors
-        if has_velocities and velocities_frame is not None:
-            velocities[frame_ind] = ureg.convert(
-                velocities_frame.magnitude,
-                velocities_frame.units,
-                ureg.angstrom / ureg.picosecond,
-            )
         if latt_vec_tmp is not None:
             length_conversion = ureg.convert(1.0, latt_vec_tmp.units, ureg.angstrom)
             dimensions[frame_ind] = [
@@ -779,6 +811,9 @@ def _archive_to_universe_with_definition(
                 90,
                 90,
             ]  # TODO: extend to non-cubic boxes
+
+    velocities = _trajectory_velocities(sec_system, expected_position_shape)
+
     # get the bonds  # TODO extend to multiple storage options for interactions
     _bond_list = sec_system_top.bond_list
     if _bond_list is not None and len(_bond_list) > 0:
@@ -837,14 +872,14 @@ def _archive_to_universe_with_definition(
         atom_resindex=np.array(atom_resindex),
         residue_segindex=np.array(residue_segindex),
         flag_trajectory=True,
-        flag_velocities=has_velocities,
+        flag_velocities=velocities is not None,
         timestep=system_timestep.magnitude,
     )
 
     # set the positions and velocities
     for frame_ind, frame in enumerate(metainfo_universe.trajectory):
         metainfo_universe.atoms.positions = positions[frame_ind]
-        if has_velocities:
+        if velocities is not None:
             metainfo_universe.atoms.velocities = velocities[frame_ind]
 
     # add the atom attributes

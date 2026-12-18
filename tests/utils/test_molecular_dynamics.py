@@ -380,6 +380,77 @@ def test_archive_to_universe_rejects_invalid_frame_positions(
         )
 
 
+@pytest.mark.parametrize(
+    ('frame_index', 'velocities', 'message'),
+    [
+        pytest.param(None, None, None, id='absent'),
+        pytest.param(0, None, 'incomplete', id='missing-first'),
+        pytest.param(1, None, 'incomplete', id='missing-last'),
+        pytest.param(1, np.zeros((1, 3)), 'invalid velocities shape', id='one-row'),
+        pytest.param(1, np.zeros((4, 2)), 'invalid velocities shape', id='wrong-width'),
+        pytest.param(1, np.empty((0, 3)), 'invalid velocities shape', id='empty'),
+        pytest.param(
+            1, np.full((4, 3), np.nan), 'non-finite velocities', id='non-finite'
+        ),
+    ],
+)
+def test_archive_to_universe_omits_unusable_velocity_channel(
+    two_definition_archive, caplog, frame_index, velocities, message
+):
+    archive = two_definition_archive
+    frames = archive.data.model_system.configurations
+    if frame_index is not None:
+        frames[1 - frame_index].velocities = np.ones((4, 3)) * ureg.meter / ureg.second
+        if velocities is not None:
+            frames[frame_index].velocities = velocities * ureg.meter / ureg.second
+    source_velocities = [
+        frame.velocities.magnitude.copy() if frame.velocities is not None else None
+        for frame in frames
+    ]
+
+    universe = archive_to_universe(archive)
+
+    assert universe is not None
+    assert universe.trajectory.n_frames == len(frames)
+    for frame, ts, source in zip(frames, universe.trajectory, source_velocities):
+        assert not ts.has_velocities
+        np.testing.assert_allclose(
+            ts.positions, frame.positions.to('angstrom').magnitude
+        )
+        if source is None:
+            assert frame.velocities is None
+        else:
+            np.testing.assert_array_equal(frame.velocities.magnitude, source)
+    if message is None:
+        assert 'omitting velocities' not in caplog.text.lower()
+    else:
+        assert message in caplog.text.lower()
+
+
+@pytest.mark.parametrize('round_trip', [False, True])
+def test_archive_to_universe_keeps_complete_velocities(
+    two_definition_archive, round_trip
+):
+    archive = two_definition_archive
+    source_velocities = np.arange(24, dtype=float).reshape((2, 4, 3)) - 4
+    for frame, velocities in zip(
+        archive.data.model_system.configurations, source_velocities
+    ):
+        frame.velocities = velocities * ureg.nanometer / ureg.picosecond
+    if round_trip:
+        archive = EntryArchive.m_from_dict(archive.m_to_dict())
+    before = archive.m_to_dict()
+
+    universe = archive_to_universe(archive)
+
+    assert universe is not None
+    assert universe.trajectory.n_frames == len(source_velocities)
+    for ts, velocities in zip(universe.trajectory, source_velocities):
+        assert ts.has_velocities
+        np.testing.assert_allclose(ts.velocities, 10 * velocities, rtol=1e-6)
+    assert archive.m_to_dict() == before
+
+
 def test_archive_to_universe_interleaved_molecules_keep_particle_membership():
     archive = _build_hierarchy_archive(4, [([0, 2], None), ([1, 3], None)])
     model_system = archive.data.model_system
